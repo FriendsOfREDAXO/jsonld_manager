@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.2.3 (03. Dezember 2026)
+
+### Fixed
+- BreadcrumbList: Der erste Eintrag heißt nicht mehr in allen Sprachen fest „Startseite“. Standard ist „Startseite“ für Deutsch und „Home“ für alle anderen Sprachen (#27).
+
+### Added
+- WebSite Schema: Neues Feld „Breadcrumb: Bezeichnung der Startseite“ (je Sprache/Domain), Platzhalter und Standard bei leerem Feld: „Startseite“ (Deutsch) bzw. „Home“ (andere Sprachen). Für deutsche Installationen ändert sich die Ausgabe nicht (#27).
+
+### Changed
+- llms.txt: Die Warnungen zu fehlenden empfohlenen Abschnitten (Projektüberblick, Inhalte und Prioritäten, Qualitätsregeln, Kontakt und nächste Schritte, Ausschlüsse) prüfen nur deutsche Überschriften. Über diesen Warnungen steht jetzt ein fetter Hinweis, dass nur gegen die deutsche Version geprüft wurde und die Abschnittshinweise bei einer anderen Sprache ignoriert werden können (#26).
+
 ## v1.2.2 (19. November 2026)
 
 ### Changed
