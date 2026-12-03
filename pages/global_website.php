@@ -2,6 +2,7 @@
 /**
  * JSON-LD Manager - WebSite Schema
  */
+use FriendsOfRedaxo\JsonLdManager\JsonLdGenerator;
 use FriendsOfRedaxo\JsonLdManager\LanguageConfig;
 use FriendsOfRedaxo\JsonLdManager\DomainConfig;
 use FriendsOfRedaxo\JsonLdManager\CustomJsonLdHelper;
@@ -59,6 +60,7 @@ if ($websiteAction === 'save') {
         'name' => rex_post('website_name', 'string', ''),
         'url' => rex_post('website_url', 'string', ''),
         'description' => rex_post('website_description', 'string', ''),
+        'breadcrumb_home_name' => trim(rex_post('breadcrumb_home_name', 'string', '')),
         'potentialAction' => [
             'target' => $searchUrl,
             'enabled' => $searchEnabled,
@@ -362,6 +364,12 @@ echo '          </div>';
 echo '          <div class="form-group">';
 echo '            <label for="website_description">Beschreibung:</label>';
 echo '            <textarea name="website_description" id="website_description" class="form-control" rows="3" placeholder="Kurze Beschreibung der Website">' . htmlspecialchars($websiteConfig['description'] ?? '') . '</textarea>';
+echo '          </div>';
+
+echo '          <div class="form-group">';
+echo '            <label for="breadcrumb_home_name">Breadcrumb: Bezeichnung der Startseite:</label>';
+echo '            <input type="text" name="breadcrumb_home_name" id="breadcrumb_home_name" class="form-control" value="' . htmlspecialchars((string) ($websiteConfig['breadcrumb_home_name'] ?? '')) . '" placeholder="' . htmlspecialchars(JsonLdGenerator::getDefaultBreadcrumbHomeName($activeClangId)) . '">';
+echo '            <small class="help-block" style="color: #999;">Optional, je Sprache. Leer lassen = Standard („Startseite“ bei Deutsch, „Home“ bei allen anderen Sprachen, wie im Platzhalter angezeigt).</small>';
 echo '          </div>';
 
 echo '          <div class="form-group">';

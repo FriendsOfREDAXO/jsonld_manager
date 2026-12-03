@@ -207,7 +207,7 @@ echo jsonld_render_schema($product);
 ### Allgemeine Angaben
 
 - Organization Schema (sprachabhängig)
-- WebSite Schema (sprachabhängig)
+- WebSite Schema (sprachabhängig, inkl. optionaler Bezeichnung des ersten Breadcrumb-Eintrags je Sprache)
 - Person Schema (sprachabhängig)
 - LocalBusiness Standortverwaltung (sprachabhängig)
 - Domainabhängige llms.txt-Verwaltung (Editor, Grundstruktur, Import/Export)
@@ -241,6 +241,7 @@ Unter `Allgemeine Angaben > llms.txt` steht ein eigener Editor zur Verfügung.
 - `Grundstruktur laden` lädt eine empfohlene Vorlage in den Editor (ohne sofortiges Speichern).
 - Import akzeptiert nur `.txt` und `.md` Dateien, blockiert ausführbare Code-Inhalte und ändert ausschließlich die ausgewählte Domain.
 - Export liefert den Inhalt der ausgewählten Domain und Sprache mit dem Dateinamen `llms.txt`.
+- Die Hinweise zu fehlenden empfohlenen Abschnitten prüfen nur deutsche Überschriften. Darüber steht ein fetter Hinweis; bei einer anderen Sprache können diese Hinweise ignoriert werden.
 
 **Sicherheit:**
 - Uploads werden serverseitig geprüft (Dateiendung, MIME-Typ, Inhaltsprüfung auf potenziell ausführbaren Code).

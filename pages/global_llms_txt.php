@@ -59,6 +59,18 @@ if (!function_exists('jsonld_manager_llms_default_template')) {
     }
 }
 
+if (!function_exists('jsonld_manager_llms_format_warning')) {
+    function jsonld_manager_llms_format_warning(string $warning): string
+    {
+        // Der Sprachhinweis ist fester, eigener HTML-Text (fett); alles andere wird escaped.
+        if (str_starts_with($warning, '<strong>Hinweis: Geprüft wurde nur')) {
+            // Zusätzlicher Umbruch über und unter dem Hinweis (zusammen mit dem <br> des implode = Leerzeile).
+            return '<br>' . $warning . '<br>';
+        }
+        return htmlspecialchars($warning);
+    }
+}
+
 if (!function_exists('jsonld_manager_llms_validate')) {
     /**
      * @return array{errors: array<int, string>, warnings: array<int, string>}
@@ -88,10 +100,16 @@ if (!function_exists('jsonld_manager_llms_validate')) {
             'Ausschlüsse' => '/^##\s+ausschlüsse\b/mi',
         ];
 
+        $sectionWarnings = [];
         foreach ($sectionChecks as $label => $pattern) {
             if (!preg_match($pattern, $content)) {
-                $warnings[] = 'Empfohlener Abschnitt fehlt: ' . $label . '.';
+                $sectionWarnings[] = 'Empfohlener Abschnitt fehlt: ' . $label . '.';
             }
+        }
+        if ($sectionWarnings !== []) {
+            // Die Abschnittsprüfung kennt nur deutsche Überschriften.
+            $warnings[] = '<strong>Hinweis: Geprüft wurde nur gegen die deutsche Version. Wurde die llms.txt in einer anderen Sprache verfasst, bitte die folgenden Hinweise zu fehlenden Abschnitten ignorieren.</strong>';
+            $warnings = array_merge($warnings, $sectionWarnings);
         }
 
         $lines = preg_split('/\r\n|\r|\n/', $content);
@@ -191,7 +209,7 @@ if ($func === 'save_llms_txt') {
                 }
 
                 if (!empty($validation['warnings'])) {
-                    $message .= rex_view::warning(implode('<br>', array_map('htmlspecialchars', $validation['warnings'])));
+                    $message .= rex_view::warning(implode('<br>', array_map('jsonld_manager_llms_format_warning', $validation['warnings'])));
                 }
             }
         }
@@ -258,7 +276,7 @@ if ($func === 'save_llms_txt') {
                             }
 
                             if (!empty($validation['warnings'])) {
-                                $message .= rex_view::warning(implode('<br>', array_map('htmlspecialchars', $validation['warnings'])));
+                                $message .= rex_view::warning(implode('<br>', array_map('jsonld_manager_llms_format_warning', $validation['warnings'])));
                             }
                         }
                     }

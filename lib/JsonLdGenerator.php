@@ -727,11 +727,16 @@ class JsonLdGenerator
         $position = 1;
         $startArticleId = rex_article::getSiteStartArticleId();
         
-        // Startseite immer als erstes Element
+        // Startseite immer als erstes Element; Name = Startartikel in der aktuellen Sprache (#27)
+        // Optional je Sprache einstellbare Bezeichnung (WebSite-Einstellungen); leer = Standardverhalten
+        $startName = trim((string) ($websiteConfig['breadcrumb_home_name'] ?? ''));
+        if ($startName === '') {
+            $startName = self::getDefaultBreadcrumbHomeName($effectiveClangId);
+        }
         $breadcrumbs[] = [
             '@type' => 'ListItem',
             'position' => $position++,
-            'name' => 'Startseite',
+            'name' => $startName,
             'item' => self::getArticleUrl($startArticleId)
         ];
         
@@ -887,6 +892,15 @@ class JsonLdGenerator
         }
 
         return [];
+    }
+
+    /**
+     * Standard-Bezeichnung des ersten Breadcrumb-Eintrags: Deutsch = „Startseite“, alle anderen Sprachen = „Home“.
+     */
+    public static function getDefaultBreadcrumbHomeName(int $clangId): string
+    {
+        $clang = rex_clang::get($clangId);
+        return ($clang && str_starts_with(strtolower((string) $clang->getCode()), 'de')) ? 'Startseite' : 'Home';
     }
 
     /**
