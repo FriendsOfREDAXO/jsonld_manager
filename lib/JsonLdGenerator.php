@@ -10,6 +10,8 @@ use rex_config;
 use rex_sql;
 use rex_clang;
 use rex_addon;
+use rex_category;
+use rex_yrewrite;
 use rex_url;
 use rex_yform_manager_dataset;
 use Url\Url;
@@ -751,6 +753,17 @@ class JsonLdGenerator
             $excludedCategories = [];
             if (rex_addon::get('yrewrite_scheme')->isAvailable()) {
                 $excludedCategories = (array) rex_config::get('yrewrite_scheme', 'excluded_categories', []);
+            }
+
+            // Mount-Kategorie der aktuellen YRewrite-Domain samt Eltern überspringen:
+            // Sie kommt in den URLs nicht vor und wird im Frontend nicht verlinkt.
+            if (rex_addon::get('yrewrite')->isAvailable()) {
+                $domain = rex_yrewrite::getCurrentDomain();
+                $mount = $domain ? rex_category::get((int) $domain->getMountId()) : null;
+                while ($mount) {
+                    $excludedCategories[] = $mount->getId();
+                    $mount = $mount->getParent();
+                }
             }
 
             while ($currentCat) {
