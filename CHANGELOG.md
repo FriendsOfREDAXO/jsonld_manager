@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.2.4 (10. Dezember 2026)
+
+### Fixed
+- BreadcrumbList: Die YRewrite-Mount-Kategorie der aktuellen Domain samt ihren Eltern wird übersprungen. Sie kommt in den URLs nicht vor und wird im Frontend nicht verlinkt, tauchte aber als eigener Schritt in der Navigation auf.
+
 ## v1.2.3 (03. Dezember 2026)
 
 ### Fixed

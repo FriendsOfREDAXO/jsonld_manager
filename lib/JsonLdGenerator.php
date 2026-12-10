@@ -753,6 +753,17 @@ class JsonLdGenerator
                 $excludedCategories = (array) rex_config::get('yrewrite_scheme', 'excluded_categories', []);
             }
 
+            // Mount-Kategorie der aktuellen YRewrite-Domain samt Eltern überspringen:
+            // Sie kommt in den URLs nicht vor und wird im Frontend nicht verlinkt.
+            if (rex_addon::get('yrewrite')->isAvailable()) {
+                $domain = rex_yrewrite::getCurrentDomain();
+                $mount = $domain ? rex_category::get((int) $domain->getMountId()) : null;
+                while ($mount) {
+                    $excludedCategories[] = $mount->getId();
+                    $mount = $mount->getParent();
+                }
+            }
+
             while ($currentCat) {
                 if ($currentCat->getId() != $startArticleId
                     && !in_array($currentCat->getId(), $excludedCategories)) {
