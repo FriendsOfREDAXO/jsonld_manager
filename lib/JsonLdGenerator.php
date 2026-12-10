@@ -10,6 +10,8 @@ use rex_config;
 use rex_sql;
 use rex_clang;
 use rex_addon;
+use rex_category;
+use rex_yrewrite;
 use rex_url;
 use rex_yform_manager_dataset;
 use Url\Url;
