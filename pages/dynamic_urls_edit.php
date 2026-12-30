@@ -402,7 +402,7 @@ if ($isLegacySchemaType) {
 
 echo '          <div class="rex-field">';
 echo '            <label class="rex-field-label" for="schema_type">Schema.org Typ</label>';
-echo '            <select id="schema_type" name="schema_type" class="rex-input" data-live-search="true" data-size="8" data-jsonld-call="updateSchemaFields" required>';
+echo '            <select id="schema_type" name="schema_type" class="rex-input" data-jsonld-call="updateSchemaFields" required>';
 echo '              <option value="">-- Schema-Typ wählen --</option>';
 foreach ($schemaTypeGroups as $groupLabel => $groupTypes) {
     echo '              <optgroup label="' . escape($groupLabel) . '">';
@@ -514,18 +514,6 @@ function fieldOptionsHtml(includeNested) {
     return html;
 }
 
-function initSelect(select) {
-    if (select && typeof $.fn.selectpicker !== "undefined") {
-        $(select).selectpicker();
-    }
-}
-
-function refreshSelect(select) {
-    if (select && typeof $.fn.selectpicker !== "undefined" && $(select).hasClass("selectpicker")) {
-        $(select).selectpicker("refresh");
-    }
-}
-
 // Verbindet ein Feld-Select mit seinem Statisch-Eingabefeld (und optional einem strukturierten Block)
 function bindSelect(select, staticInput, nestedBlock) {
     const apply = function () {
@@ -540,15 +528,11 @@ function bindSelect(select, staticInput, nestedBlock) {
             nestedBlock.hidden = !(value === NESTED_VALUE);
         }
     };
-    $(select).on("changed.bs.select", function () {
+    select.addEventListener("change", function (event) {
         apply();
-        if (select.value === STATIC_VALUE && staticInput) {
+        if (event.isTrusted && select.value === STATIC_VALUE && staticInput) {
             staticInput.focus();
         }
-        updateMapping();
-    });
-    select.addEventListener("change", function () {
-        apply();
         updateMapping();
     });
     if (staticInput) {
@@ -563,7 +547,7 @@ function leafRowHtml(idPrefix, parent, subProperty, label) {
             <label class="rex-field-label" for="${idPrefix}_select">${escapeHtml(label)} <small>(${escapeHtml(subProperty)})</small></label>
             <div class="jsonld-cols">
                 <div class="jsonld-col-6">
-                    <select id="${idPrefix}_select" data-parent="${escapeHtml(parent)}" data-subproperty="${escapeHtml(subProperty)}" class="rex-input" data-live-search="true" data-size="10">
+                    <select id="${idPrefix}_select" data-parent="${escapeHtml(parent)}" data-subproperty="${escapeHtml(subProperty)}" class="rex-input">
                         ${fieldOptionsHtml(false)}
                     </select>
                 </div>
@@ -577,7 +561,6 @@ function leafRowHtml(idPrefix, parent, subProperty, label) {
 function bindLeafRows(container) {
     container.querySelectorAll("select[data-subproperty]").forEach(select => {
         const staticInput = staticInputFor(select);
-        initSelect(select);
         bindSelect(select, staticInput, null);
     });
 }
@@ -641,7 +624,6 @@ function applyLeafPreset(container, subProperty, leaf) {
     } else if (leaf.type === "field") {
         select.value = leaf.value || "";
     }
-    refreshSelect(select);
 }
 
 function updateSchemaFields() {
@@ -690,7 +672,7 @@ function updateSchemaFields() {
             <label for="mapping_${property}"><strong>${escapeHtml(description)}</strong> <small>(${escapeHtml(property)})</small></label>
             <div class="jsonld-cols">
                 <div class="jsonld-col-6">
-                    <select id="mapping_${property}" data-property="${escapeHtml(property)}" class="rex-input" data-live-search="true" data-size="10">
+                    <select id="mapping_${property}" data-property="${escapeHtml(property)}" class="rex-input">
                         ${fieldOptionsHtml(nested !== null)}
                     </select>
                 </div>
@@ -707,7 +689,6 @@ function updateSchemaFields() {
         const staticInput = row.querySelector(`#static_${property}`);
         const nestedBlock = row.querySelector(`#nested_${property}`);
 
-        initSelect(select);
         bindSelect(select, staticInput, nestedBlock);
 
         if (nestedBlock) {
@@ -926,7 +907,6 @@ function restoreSavedMappings() {
             (mapping.rows || []).forEach(row => addOpeningHoursRow(property, row));
         }
 
-        refreshSelect(select);
     });
 
     updateMapping();
@@ -940,7 +920,6 @@ document.getElementById("jsonld-main-form").addEventListener("submit", function 
 
 // Initialer Load der gespeicherten Konfiguration
 document.addEventListener("DOMContentLoaded", function () {
-    initSelect(document.getElementById("schema_type"));
 
     updateSchemaFields();
     if (Object.keys(savedMappings).length > 0) {

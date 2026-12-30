@@ -87,7 +87,7 @@ if ($lbAction === 'create_branch') {
     } else {
     $sql = Sql::factory();
     $whereClause = DomainConfig::isMultiDomain() 
-        ? 'WHERE id = ? AND clang_id = ? AND domain_id = ?'
+        ? 'WHERE id = ? AND clang_id = ? AND (domain_id = ? OR domain_id IS NULL)'
         : 'WHERE id = ? AND clang_id = ?';
     $params = DomainConfig::isMultiDomain() 
         ? [$branchId, $activeClangId, $activeDomainId]
@@ -101,7 +101,7 @@ if ($lbAction === 'create_branch') {
             $branchName = $sql->getValue('branch_name');
             $deleteSql = Sql::factory();
             $whereClause = DomainConfig::isMultiDomain() 
-                ? 'WHERE id = ? AND clang_id = ? AND domain_id = ?'
+                ? 'WHERE id = ? AND clang_id = ? AND (domain_id = ? OR domain_id IS NULL)'
                 : 'WHERE id = ? AND clang_id = ?';
             $params = DomainConfig::isMultiDomain() 
                 ? [$branchId, $activeClangId, $activeDomainId]
@@ -777,7 +777,7 @@ if (!empty($branches)) {
                 <div class="rex-section-body">
                     <div class="jsonld-last rex-field">
                         <label class="rex-field-label" for="lb-branch-switcher">Zu bearbeitender Standort</label>
-                        <select id="lb-branch-switcher" class="rex-input" data-size="10" data-live-search="true">
+                        <select id="lb-branch-switcher" class="rex-input" data-rex-select data-rex-select-search>
                             ' . $branchSwitcherOptions . '
                         </select>
                         <small class="rex-field-note">Wechselt zum gewählten Standort. Nicht gespeicherte Eingaben gehen dabei verloren.</small>
@@ -842,7 +842,7 @@ echo '<div class="jsonld-cols">
                 
                 <div class="rex-field">
                     <label class="rex-field-label" for="lb_price_range">Preisklasse</label>
-                    <select name="lb_price_range" id="lb_price_range" class="rex-input" data-live-search="true" data-size="8">
+                    <select name="lb_price_range" id="lb_price_range" class="rex-input">
                         <option value=""' . (empty($localBusinessConfig['priceRange']) ? ' selected' : '') . '>-- Nicht angeben --</option>
                         <option value="$"' . (($localBusinessConfig['priceRange'] ?? '') === '$' ? ' selected' : '') . '>$ (Günstig)</option>
                         <option value="$$"' . (($localBusinessConfig['priceRange'] ?? '') === '$$' ? ' selected' : '') . '>$$ (Moderat)</option>
@@ -982,7 +982,7 @@ echo '          <div class="rex-field">
 
                 <div class="rex-field">
                     <label class="rex-field-label" for="lb_contactpoint_type">Kontakt-Art</label>
-                    <select name="lb_contactpoint_type" id="lb_contactpoint_type" class="rex-input" data-live-search="true" data-size="8">';
+                    <select name="lb_contactpoint_type" id="lb_contactpoint_type" class="rex-input">';
 $contactPointType = $localBusinessConfig['contactPoint']['contactType'] ?? '';
 echo '              <option value=""' . ($contactPointType === '' ? ' selected' : '') . '>Bitte wählen</option>
                         <option value="customer service"' . ($contactPointType === 'customer service' ? ' selected' : '') . '>Kundenservice</option>

@@ -12,6 +12,20 @@ use Redaxo\Core\Content\Article;
  */
 final class HeadOutput
 {
+    /** Whether the text holds static head markup only, no code. */
+    public static function isAllowedLegacyMeta(string $html): bool
+    {
+        if (preg_match('/<\s*(?:\?|script|iframe|object|embed|applet)|(?:javascript|vbscript):/i', $html)) {
+            return false;
+        }
+
+        // the text of a well-formed meta tag may contain something like "once = ...", everywhere else it is an event handler
+        $attribute = '\s+(?!on)[a-z][a-z0-9:_-]*(?:\s*=\s*(?:"[^"]*"|\'[^\']*\'))?';
+        $rest = (string) preg_replace('~<meta(?:' . $attribute . ')*\s*/?>~i', '', $html);
+
+        return !preg_match('~[\s<"\'/]on[a-z]+\s*=~i', $rest);
+    }
+
     public static function add(string $content): string
     {
         $headEnd = stripos($content, '</head>');

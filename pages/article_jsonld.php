@@ -474,26 +474,27 @@ foreach ($articles as $article) {
     
     // Online/Offline Status hinzufügen
     if ($article['status'] === 'offline') {
-        $statusIndicators .= '<span class="article-status status-offline" title="Artikel ist offline"><i class="rex-icon fa-solid fa-eye-slash"></i></span>';
+        $statusIndicators .= '<span class="article-status status-offline" role="img" title="Artikel ist offline" aria-label="Artikel ist offline"><i class="rex-icon fa-solid fa-eye-slash"></i></span>';
     }
     
     if ($isJsonDisabled) {
-        $statusIndicators .= '<span class="article-status status-disabled" title="JSON-LD deaktiviert"><i class="rex-icon fa-solid fa-power-off"></i></span>';
+        $statusIndicators .= '<span class="article-status status-disabled" role="img" title="JSON-LD deaktiviert" aria-label="JSON-LD deaktiviert"><i class="rex-icon fa-solid fa-power-off"></i></span>';
     } elseif ($hasCustomJson) {
-        $statusIndicators .= '<span class="article-status status-custom" title="Custom JSON aktiv"><i class="rex-icon fa-solid fa-sliders"></i></span>';
+        $statusIndicators .= '<span class="article-status status-custom" role="img" title="Custom JSON aktiv" aria-label="Custom JSON aktiv"><i class="rex-icon fa-solid fa-sliders"></i></span>';
     }
     
     // Icon für Non-Hauptstandort hinzufügen
     if ($nonMainBranchCount > 0) {
         for ($i = 0; $i < $nonMainBranchCount; $i++) {
-            $statusIndicators .= '<span class="article-status status-branch" title="Zusätzliche Standort zugeordnet"><i class="rex-icon fa-solid fa-location-dot"></i></span>';
+            $statusIndicators .= '<span class="article-status status-branch" role="img" title="Zusätzlicher Standort zugeordnet" aria-label="Zusätzlicher Standort zugeordnet"><i class="rex-icon fa-solid fa-location-dot"></i></span>';
         }
     }
     
-    $articleListRows .= '<tr class="article-row' . ($isActive ? ' active' : '') . ($isJsonDisabled ? ' article-json-disabled' : '') . $levelClass . '" data-jsonld-href="' . escape(Url::backendPage('jsonld_manager/article', ['clang' => $activeClangId, 'article_id' => $article['id']])) . '">
+    $articleHref = escape(Url::backendPage('jsonld_manager/article', ['clang' => $activeClangId, 'article_id' => $article['id']]));
+    $articleListRows .= '<tr class="article-row' . ($isActive ? ' active' : '') . ($isJsonDisabled ? ' article-json-disabled' : '') . $levelClass . '" data-jsonld-href="' . $articleHref . '">
                             <td class="article-select"><input type="checkbox" form="jsonld-bulk-form" name="article_ids[]" value="' . (int) $article['id'] . '" aria-label="Artikel ' . (int) $article['id'] . ' auswählen"></td>
                             <td>
-                                <span class="article-name">' . htmlspecialchars($article['yrewrite_title'] ?: $article['name']) . '</span>
+                                <a class="article-name" href="' . $articleHref . '"' . ($isActive ? ' aria-current="true"' : '') . '>' . htmlspecialchars($article['yrewrite_title'] ?: $article['name']) . '</a>
                                 <span class="article-path">[ID: ' . (int) $article['id'] . '] ' . htmlspecialchars($articlePath) . '</span>
                             </td>
                             <td class="jsonld-end">' . ($statusIndicators ? '<span class="article-icons">' . $statusIndicators . '</span>' : '') . '</td>
@@ -635,12 +636,13 @@ $content = LanguageConfig::renderClangTabs($activeClangId) . '
                             return '<div>
                                         <label class="rex-field-label" for="branch-selector">LocalBusiness-Standorte für diesen Artikel</label>
                                         <div class="jsonld-inline">
-                                            <select id="branch-selector" class="rex-input" data-live-search="true" data-size="10" multiple>
+                                            <select id="branch-selector" class="rex-input" data-rex-select data-rex-select-search multiple>
                                             ' . $branchOptions . '
                                             </select>
                                             <button type="button" class="rex-button" data-variant="primary" data-size="sm" id="branch-save-button" data-jsonld-call="saveBranchSelection">
                                                 Speichern
                                             </button>
+                                            <span id="branch-save-status" class="jsonld-ok" role="status"></span>
                                         </div>
                                         <small class="rex-field-note">Artikel links auswählen, hier einen oder mehrere Standorte wählen und speichern.</small>
                                     </div>';
@@ -670,7 +672,7 @@ $content = LanguageConfig::renderClangTabs($activeClangId) . '
                 <div class="rex-section" data-variant="warning">
                     <div class="rex-section-header">
                         <strong>Custom JSON-LD Override</strong>
-                        <button type="button" class="jsonld-close" data-jsonld-call="toggleCustomJsonEditor">×</button>
+                        <button type="button" class="jsonld-close" aria-label="Schließen" data-jsonld-call="toggleCustomJsonEditor">×</button>
                     </div>
                     <div class="rex-section-body">
                         ' . ($isJsonDisabled ? '
@@ -680,16 +682,16 @@ $content = LanguageConfig::renderClangTabs($activeClangId) . '
                             <input type="hidden" name="func" value="save_custom_json">
                             <input type="hidden" name="article_id" value="' . $selectedArticleId . '">
                             <input type="hidden" name="domain_id" value="' . $activeDomainId . '">
-                            <textarea name="custom_json" 
+                            <textarea name="custom_json" aria-label="Eigenes JSON-LD" 
                                       id="custom-json-textarea" 
                                       class="jsonld-code rex-input" 
                                       rows="8" 
                                       placeholder="Geben Sie hier Ihr eigenes JSON-LD ein..."
                                      >' . htmlspecialchars($customJsonRaw) . '</textarea>
-                            <div class="jsonld-inline">
+                            <div class="jsonld-inline jsonld-inline-end">
                                 <button type="button" class="rex-button" data-size="sm" data-jsonld-call="toggleCustomJsonEditor">Abbrechen</button>
                                 ' . ($isCustomJson ? '<button type="button" class="rex-button" data-variant="danger" data-size="sm" data-jsonld-call="deleteCustomJson">Löschen</button>' : '') . '
-                                <button type="submit" class="rex-button" data-size="sm">Speichern</button>
+                                <button type="submit" class="rex-button" data-variant="primary" data-size="sm">Speichern</button>
                             </div>
                         </form>') . '
                     </div>
@@ -701,7 +703,6 @@ $content = LanguageConfig::renderClangTabs($activeClangId) . '
         </div>
     </div>
 </div>
-<!-- Ende der Bootstrap Row -->
 
 ' . Ui::scriptTag() . '
 function jsonldBulkUpdate() {
@@ -720,7 +721,7 @@ function toggleCustomJsonEditor() {
     var editor = document.getElementById("custom-json-editor");
     editor.hidden = !editor.hidden;
     if (!editor.hidden) {
-        document.getElementById("custom-json-textarea").focus();
+        document.getElementById("custom-json-textarea")?.focus();
     }
 }
 
@@ -752,6 +753,7 @@ function saveBranchSelection() {
             formData.append("branch_ids[]", branchId);
         });
 
+        document.getElementById("branch-save-status").textContent = "";
         if (saveButton) {
             saveButton.disabled = true;
             saveButton.textContent = "Speichert...";
@@ -774,12 +776,10 @@ function saveBranchSelection() {
 
             updateArticleBranchIcon(selectedBranchIds);
 
-            if (typeof rex !== "undefined" && typeof rex.flashMessage === "function") {
-                rex.flashMessage("LocalBusiness-Standort wurde gespeichert.", "success");
-            }
+            document.getElementById("branch-save-status").textContent = "Gespeichert";
         })
         .catch(() => {
-            alert("Fehler beim Speichern der LocalBusiness-Standort.");
+            alert("Fehler beim Speichern der LocalBusiness-Standorte.");
         })
         .finally(() => {
             if (saveButton) {
@@ -818,7 +818,9 @@ function updateArticleBranchIcon(selectedBranchIds) {
         for (let i = 0; i < nonMainBranchCount; i++) {
             const branchIcon = document.createElement("span");
             branchIcon.className = "article-status status-branch";
-            branchIcon.title = "Zusätzliche Standort zugeordnet";
+            branchIcon.title = "Zusätzlicher Standort zugeordnet";
+            branchIcon.setAttribute("role", "img");
+            branchIcon.setAttribute("aria-label", branchIcon.title);
             branchIcon.innerHTML = "<i class=\"rex-icon fa-solid fa-location-dot\"></i>";
             iconsContainer.appendChild(branchIcon);
         }

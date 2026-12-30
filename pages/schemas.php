@@ -307,7 +307,7 @@ echo '          </div>';
 
 echo '          <div class="rex-field">';
 echo '            <label class="rex-field-label" for="org_contact_type">Kontakt-Art</label>';
-echo '            <select name="org_contact_type" id="org_contact_type" class="rex-input" data-live-search="true" data-size="8">';
+echo '            <select name="org_contact_type" id="org_contact_type" class="rex-input">';
 $contactType = $organizationConfig['contactPoint']['contactType'] ?? '';
 echo '              <option value=""' . ($contactType === '' ? ' selected' : '') . '>Bitte wählen</option>';
 echo '              <option value="customer service"' . ($contactType === 'customer service' ? ' selected' : '') . '>Kundenservice</option>';

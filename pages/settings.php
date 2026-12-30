@@ -100,5 +100,7 @@ echo '<form method="post">'
         new GridColumn(Html::raw($general), [new GridColumnRule(Breakpoint::Lg, width: 6)]),
         new GridColumn(Html::raw($templates), [new GridColumnRule(Breakpoint::Lg, width: 6)]),
     ])->render()
-    . new Section(footer: Html::raw(new Button('Speichern', variant: ButtonVariant::Primary, accesskey: 'save', type: 'submit')->render()))->render()
+    . '<div class="rex-section rex-section-footer jsonld-footer">'
+    . new Button('Speichern', variant: ButtonVariant::Primary, accesskey: 'save', type: 'submit')->render()
+    . '</div>'
     . '</form>';

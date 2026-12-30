@@ -48,12 +48,10 @@ class DomainConfig
 
     public static function getActiveDomainId(): int
     {
-        // Prüfe URL-Parameter
-        $requested = Request::request('domain_id', 'int', 0);
+        // Auswahl per URL-Parameter nur im Backend, im Frontend zählt allein die aufgerufene Domain
+        $requested = Core::isBackend() ? Request::request('domain_id', 'int', 0) : 0;
         if ($requested > 0 && self::domainExists($requested)) {
-            if (Core::isBackend()) {
-                Session::getAttributes()->set(self::SESSION_KEY, $requested);
-            }
+            Session::getAttributes()->set(self::SESSION_KEY, $requested);
             return $requested;
         }
 

@@ -15,6 +15,17 @@ Erste Version für REDAXO 6. Für REDAXO 5 gilt weiterhin 1.x.
 - Einstellungen „Cache“ und „Validierung“ samt Cache-Löschen.
 - Nicht benutzte Klassen `Frontend\Renderer`, `Url\RuleEngine`, `Mapping\DataSource` und `Mapping\DataSourceExtended`, die Tabelle `jsonld_url_rules` und die alten Klassen-Aliase `JsonldManager\…`.
 
+### Fixed
+- Backend-Vorschau bei mehreren Sprachen: Adressen von WebPage und BreadcrumbList stehen in der gewählten Sprache.
+- Import: llms.txt-Inhalte gehen bei unterschiedlicher Domain-Ausstattung nicht mehr verloren, Angaben ohne Domain lassen sich zuordnen.
+- Mehrere Domains: Standorte ohne Domain-Zuordnung lassen sich löschen. Die Domain ist im Frontend nicht mehr per `?domain_id=` umschaltbar.
+- Sprache kopieren: Bei einem Fehler bleiben die Daten der Zielsprache erhalten.
+- Artikel lassen sich auch per Tastatur auswählen.
+
+### Security
+- Debug-Overlay: Script-Tags aus Artikelnamen oder llms.txt werden nicht mehr ausgeführt.
+- Legacy Meta: Der Filter für unerlaubten Code prüft jede Zeile und auch importierte Daten.
+
 ### Bekannte Einschränkung
 - „Dynamische URLs“ ist umgestellt, aber ungetestet: Das URL-AddOn gibt es für REDAXO 6 noch nicht. Der Bereich bleibt ausgeblendet.
 

@@ -67,12 +67,6 @@ function jsonld_manager_copy_language_content(int $sourceClangId, int $targetCla
     $sourcePattern = '/_clang_' . preg_quote((string) $sourceClangId, '/') . '(?=_domain_|$)/';
     $targetPattern = '/_clang_' . preg_quote((string) $targetClangId, '/') . '(?=_domain_|$)/';
 
-    foreach ($allConfig as $key => $_value) {
-        if (preg_match($targetPattern, (string) $key) && Config::remove('jsonld_manager', (string) $key)) {
-            $stats['config_removed']++;
-        }
-    }
-
     $branchIdMap = [];
     $branchesTable = Core::TABLE_PREFIX . 'jsonld_localbusiness_branches';
     $branchSql = Sql::factory();
@@ -127,6 +121,13 @@ function jsonld_manager_copy_language_content(int $sourceClangId, int $targetCla
         $stats['schemas_copied']++;
     }
 
+    // erst nach den Tabellen: schlägt dort etwas fehl, bleibt die Konfiguration unverändert
+    foreach ($allConfig as $key => $_value) {
+        if (preg_match($targetPattern, (string) $key) && Config::remove('jsonld_manager', (string) $key)) {
+            $stats['config_removed']++;
+        }
+    }
+
     foreach ($allConfig as $key => $value) {
         $key = (string) $key;
         if (!preg_match($sourcePattern, $key)) {
@@ -151,7 +152,7 @@ if ($func === 'copy_language_content') {
         $sourceClangId = Request::post('copy_source_clang_id', 'int', 0);
         $targetClangId = Request::post('copy_target_clang_id', 'int', 0);
         try {
-            $copyStats = jsonld_manager_copy_language_content($sourceClangId, $targetClangId);
+            $copyStats = Sql::factory()->transactional(static fn (): array => jsonld_manager_copy_language_content($sourceClangId, $targetClangId));
             echo Message::success(
                 'Sprache wurde kopiert. ' .
                 'Config entfernt: ' . (int) $copyStats['config_removed'] . ', ' .
@@ -180,7 +181,7 @@ ob_start();
         <div class="jsonld-col-6">
             <div class="rex-field">
                 <label class="rex-field-label" for="copy_source_clang_id">Quellsprache</label>
-                <select name="copy_source_clang_id" id="copy_source_clang_id" class="rex-input" data-live-search="true" data-size="8">
+                <select name="copy_source_clang_id" id="copy_source_clang_id" class="rex-input">
                     <option value="">Bitte wählen</option>
                     <?php foreach ($availableClangs as $clang): ?>
                         <option value="<?= (int) $clang->id ?>"><?= htmlspecialchars((string) $clang->name) ?> (ID <?= (int) $clang->id ?>)</option>
@@ -191,7 +192,7 @@ ob_start();
         <div class="jsonld-col-6">
             <div class="rex-field">
                 <label class="rex-field-label" for="copy_target_clang_id">Zielsprache</label>
-                <select name="copy_target_clang_id" id="copy_target_clang_id" class="rex-input" data-live-search="true" data-size="8">
+                <select name="copy_target_clang_id" id="copy_target_clang_id" class="rex-input">
                     <option value="">Bitte wählen</option>
                     <?php foreach ($availableClangs as $clang): ?>
                         <option value="<?= (int) $clang->id ?>"><?= htmlspecialchars((string) $clang->name) ?> (ID <?= (int) $clang->id ?>)</option>
@@ -206,7 +207,7 @@ ob_start();
         artikelbezogener Zuordnungen und LocalBusiness-Standorte (inkl. ID-Mapping in den Zuordnungen).
         Bestehende Daten der Zielsprache werden dabei überschrieben.
     </p>
-    <div>
+    <div class="jsonld-inline jsonld-inline-end">
         <button type="submit" class="rex-button" data-variant="primary" data-jsonld-confirm="Alle JSON-LD Inhalte von der Quellsprache in die Zielsprache kopieren und bestehende Zieldaten überschreiben?">Sprachangaben kopieren</button>
     </div>
 </form>

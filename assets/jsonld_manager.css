@@ -72,3 +72,10 @@ fieldset[disabled] { min-width: 0; }
 .jsonld-nested-block { margin: 8px 0; padding: 12px; border-inline-start: 3px solid var(--rex-color-border-strong); background: var(--rex-color-surface-subtle); }
 p.rex-field-note { margin-block: 0 12px; }
 .jsonld-inline > select[multiple] { flex: 1 1 100%; }
+.rex-input + .jsonld-inline { margin-block-start: 12px; }
+a.article-name { color: inherit; text-decoration: none; }
+
+/* save buttons are always on the right */
+.jsonld-inline-end { justify-content: flex-end; }
+.jsonld-footer { display: flex; justify-content: flex-end; align-items: center; gap: 10px; }
+.jsonld-footer > a:first-child { margin-inline-end: auto; }

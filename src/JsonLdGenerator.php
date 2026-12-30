@@ -589,7 +589,7 @@ class JsonLdGenerator
                 $webPageSchema = [
                     '@context' => 'https://schema.org',
                     '@type' => 'WebPage',
-                    'url' => self::getArticleUrl($articleId),
+                    'url' => self::getArticleUrl($articleId, $effectiveClangId),
                     'inLanguage' => $webpageClang ? $webpageClang->code : 'de'
                 ];
                 
@@ -750,7 +750,7 @@ class JsonLdGenerator
             '@type' => 'ListItem',
             'position' => $position++,
             'name' => $startName,
-            'item' => self::getArticleUrl($startArticleId)
+            'item' => self::getArticleUrl($startArticleId, $effectiveClangId)
         ];
         
         // Nur wenn NICHT auf Startseite: weitere Breadcrumb-Elemente hinzufügen
@@ -791,7 +791,7 @@ class JsonLdGenerator
                         '@type' => 'ListItem',
                         'position' => $position++,
                         'name' => $cat->name,
-                        'item' => self::getArticleUrl($cat->id)
+                        'item' => self::getArticleUrl($cat->id, $effectiveClangId)
                     ];
                 }
             }
@@ -801,7 +801,7 @@ class JsonLdGenerator
                 '@type' => 'ListItem',
                 'position' => $position,
                 'name' => $currentArticle->name,
-                'item' => self::getArticleUrl($currentArticle->id)
+                'item' => self::getArticleUrl($currentArticle->id, $effectiveClangId)
             ];
         }
         
@@ -1691,9 +1691,9 @@ class JsonLdGenerator
     /**
      * URL für Artikel generieren (Url::article kann je nach YRewrite-Setup relative oder absolute URLs liefern)
      */
-    private static function getArticleUrl(int $articleId): string
+    private static function getArticleUrl(int $articleId, ?int $clangId = null): string
     {
-        $url = Url::article($articleId);
+        $url = Url::article($articleId, $clangId);
         
         // Wenn Url::article bereits absolute URL liefert, direkt verwenden
         if (strpos($url, 'http') === 0) {

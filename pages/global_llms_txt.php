@@ -2,6 +2,7 @@
 
 use Redaxo\Core\Config;
 use Redaxo\Core\Http\Request;
+use Redaxo\Core\Http\Response;
 use Redaxo\Core\Security\CsrfToken;
 use Redaxo\Core\View\Message;
 use Yakamara\YRewrite\YRewrite;
@@ -177,10 +178,8 @@ if ($func === 'download_llms_txt') {
             $downloadContent = jsonld_manager_llms_default_template();
         }
 
-        header('Content-Type: text/plain; charset=UTF-8');
-        header('Content-Disposition: attachment; filename="llms.txt"');
-        header('Content-Length: ' . strlen($downloadContent));
-        echo $downloadContent;
+        Response::cleanOutputBuffers();
+        Response::sendResource($downloadContent, 'text/plain; charset=UTF-8', contentDisposition: 'attachment', filename: 'llms.txt');
         exit;
     }
 }
@@ -336,6 +335,7 @@ ob_start();
                     </p>
                     <textarea
                         name="llms_txt_content"
+                        aria-label="Inhalt der llms.txt"
                         class="jsonld-code jsonld-code-tall rex-input"
                         rows="28"
                        
