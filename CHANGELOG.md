@@ -1,6 +1,6 @@
 # Changelog
 
-## v1.2.6 (unveröffentlicht)
+## v1.2.6 (30. Dezember 2026)
 
 ### Security
 - Debug-Overlay: Script-Tags aus Artikelnamen oder llms.txt werden nicht mehr ausgeführt.
