@@ -2,14 +2,15 @@
 
 namespace FriendsOfRedaxo\JsonLdManager;
 
+use Redaxo\Core\Addon\Addon;
+use Redaxo\Core\Core;
+use Redaxo\Core\Database\Sql;
+use Redaxo\Core\Filesystem\Url;
+use Redaxo\Core\Language\Language;
+use Yakamara\YRewrite\YRewrite;
+
 use FriendsOfRedaxo\JsonLdManager\Mapping\DynamicFieldMapper;
 use InvalidArgumentException;
-use rex;
-use rex_addon;
-use rex_clang;
-use rex_sql;
-use rex_url;
-use rex_yrewrite;
 
 /**
  * Fasst mehrere YForm-Datensätze zu einem gemeinsamen Schema zusammen
@@ -109,7 +110,7 @@ final class DynamicContent
             $payload = JsonLdGenerator::buildPayload([$schema]);
             $json = JsonLdGenerator::encodePayload($payload);
         } catch (\Throwable $e) {
-            if (rex::isDebugMode()) {
+            if (Core::isDevMode()) {
                 return '<!-- JSON-LD Error: ' . htmlspecialchars($e->getMessage(), ENT_QUOTES) . ' -->' . "\n";
             }
 
@@ -122,7 +123,7 @@ final class DynamicContent
             $type = $schema['@type'] ?? 'Schema';
             $meta = array_merge([
                 'article_id' => 0,
-                'clang_id' => (int) rex_clang::getCurrentId(),
+                'clang_id' => (int) Language::getCurrentId(),
                 'branch_id' => null,
                 'types' => [is_string($type) ? $type : 'Schema'],
             ], $meta);
@@ -188,7 +189,7 @@ final class DynamicContent
         }
 
         /** @var array<int, array<string, mixed>> $rows */
-        $rows = rex_sql::factory()->getArray($query, $params);
+        $rows = Sql::factory()->getArray($query, $params);
 
         return $rows;
     }
@@ -256,8 +257,8 @@ final class DynamicContent
         }
 
         $namespace = $options['url_namespace'] ?? null;
-        if (is_string($namespace) && $namespace !== '' && isset($row['id']) && rex_addon::get('url')->isAvailable()) {
-            $url = rex_getUrl('', '', [$namespace => (int) $row['id']]);
+        if (is_string($namespace) && $namespace !== '' && isset($row['id']) && Addon::exists('url')) {
+            $url = Url::article(null, null, [$namespace => (int) $row['id']]);
             if ($url !== '' && !str_starts_with($url, 'http')) {
                 $url = rtrim(DomainConfig::getBaseUrl(), '/') . '/' . ltrim($url, '/');
             }
@@ -278,11 +279,11 @@ final class DynamicContent
         if ($first === '') {
             return '';
         }
-        if (rex_addon::get('yrewrite')->isAvailable() && class_exists('rex_yrewrite')) {
-            return rex_yrewrite::getFullPath('media/' . $first);
+        if (Addon::exists('yrewrite') && class_exists(YRewrite::class)) {
+            return YRewrite::getFullPath('media/' . $first);
         }
 
-        return rex_url::frontend('media/' . $first);
+        return Url::frontend('media/' . $first);
     }
 
     /**
@@ -300,9 +301,9 @@ final class DynamicContent
 
     private static function currentLanguageCode(): string
     {
-        $clang = rex_clang::getCurrent();
+        $clang = Language::getCurrent();
 
-        return $clang->getCode();
+        return $clang->code;
     }
 
     private static function sanitizeOrderBy(string $orderBy): string

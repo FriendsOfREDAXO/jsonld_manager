@@ -1,4 +1,12 @@
 <?php
+
+use Redaxo\Core\Http\Response;
+use FriendsOfRedaxo\JsonLdManager\Ui;
+use Redaxo\Core\Addon\Addon;
+use Redaxo\Core\Filesystem\Url;
+use Redaxo\Core\Http\Request;
+use Redaxo\Core\Security\CsrfToken;
+use Redaxo\Core\View\Message;
 /**
  * JSON-LD Manager - Organization Schema
  */
@@ -19,11 +27,11 @@ function jsonld_manager_parse_list_input(string $input): array
     return array_values(array_unique($parts));
 }
 
-$organizationAction = rex_post('organization_action', 'string', '');
-$addon = rex_addon::get('jsonld_manager');
+$organizationAction = Request::post('organization_action', 'string', '');
+$addon = Addon::require('jsonld_manager');
 $activeClangId = LanguageConfig::getActiveClangId();
 $activeDomainId = DomainConfig::getActiveDomainId();
-$csrfToken = rex_csrf_token::factory('jsonld_manager_schemas');
+$csrfToken = CsrfToken::factory('jsonld_manager_schemas');
 $csrfTokenField = $csrfToken->getHiddenField();
 
 // Website-URL basierend auf aktiver Domain ermitteln
@@ -41,37 +49,37 @@ function getWebsiteUrlForDomain(?int $domainId = null): string {
             return rtrim($domain, '/');
         }
     }
-    return rex::getServer();
+    return Url::absoluteBase();
 }
 
 if ($organizationAction === 'save') {
     if (!$csrfToken->isValid()) {
-        echo rex_view::error('Sicherheitsprüfung fehlgeschlagen (CSRF). Bitte Seite neu laden.');
+        echo Message::error('Sicherheitsprüfung fehlgeschlagen (CSRF). Bitte Seite neu laden.');
     } else {
-    $sameAs = jsonld_manager_parse_list_input(rex_post('org_same_as', 'string', ''));
+    $sameAs = jsonld_manager_parse_list_input(Request::post('org_same_as', 'string', ''));
     
-    $customRaw = rex_post('org_custom_jsonld_raw', 'string', '');
+    $customRaw = Request::post('org_custom_jsonld_raw', 'string', '');
     $customParse = CustomJsonLdHelper::parseCustomObject($customRaw);
 
     if (!empty($customParse['errors'])) {
-        echo rex_view::error(implode(' ', $customParse['errors']));
+        echo Message::error(implode(' ', $customParse['errors']));
     } else {
     $config = [
-        'name' => rex_post('org_name', 'string', ''),
-        'url' => rex_post('org_url', 'string', ''),
-        'logo' => rex_post('org_logo', 'string', ''),
-        'description' => rex_post('org_description', 'string', ''),
+        'name' => Request::post('org_name', 'string', ''),
+        'url' => Request::post('org_url', 'string', ''),
+        'logo' => Request::post('org_logo', 'string', ''),
+        'description' => Request::post('org_description', 'string', ''),
         'sameAs' => $sameAs,
         'address' => [
-            'streetAddress' => rex_post('org_street', 'string', ''),
-            'addressLocality' => rex_post('org_city', 'string', ''),
-            'postalCode' => rex_post('org_postal', 'string', ''),
-            'addressCountry' => trim(rex_post('org_country', 'string', 'DE')) ?: 'DE',
+            'streetAddress' => Request::post('org_street', 'string', ''),
+            'addressLocality' => Request::post('org_city', 'string', ''),
+            'postalCode' => Request::post('org_postal', 'string', ''),
+            'addressCountry' => trim(Request::post('org_country', 'string', 'DE')) ?: 'DE',
         ],
         'contactPoint' => [
-            'telephone' => rex_post('org_phone', 'string', ''),
-            'email' => rex_post('org_email', 'string', ''),
-            'contactType' => rex_post('org_contact_type', 'string', ''),
+            'telephone' => Request::post('org_phone', 'string', ''),
+            'email' => Request::post('org_email', 'string', ''),
+            'contactType' => Request::post('org_contact_type', 'string', ''),
         ],
         'custom_jsonld_raw' => $customParse['raw'],
         'custom_jsonld' => $customParse['data'],
@@ -85,9 +93,9 @@ if ($organizationAction === 'save') {
         LanguageConfig::setLocalizedConfig($addon, 'organization_schema', $activeClangId, $config);
     }
     
-    echo rex_view::success('Organization Schema wurde gespeichert.');
+    echo Message::success('Organization Schema wurde gespeichert.');
     if (!empty($customParse['warnings'])) {
-        echo rex_view::warning(implode('<br>', array_map('htmlspecialchars', $customParse['warnings'])));
+        echo Message::warning(implode('<br>', array_map('htmlspecialchars', $customParse['warnings'])));
     }
     }
     }
@@ -109,7 +117,7 @@ ob_start();
 
 echo LanguageConfig::renderClangTabs($activeClangId);
 
-echo '<style>
+echo '<style nonce="' . Response::getNonce() . '">
 .jsonld-preview-col { 
     position: relative; 
 }
@@ -139,7 +147,7 @@ echo '<style>
 }
 </style>';
 
-echo '<script>
+echo '' . Ui::scriptTag() . '
 function updateOrganizationPreview() {
     const name = document.getElementById("org_name")?.value || "";
     const url = document.getElementById("org_url")?.value || "";
@@ -489,7 +497,7 @@ foreach ($countryHints as $code => $label) {
     echo '              <option value="' . $code . '">' . htmlspecialchars($label) . '</option>';
 }
 echo '            </datalist>';
-echo '            <small class="help-block" style="color: #999;">ISO-Ländercode (z. B. DE, AT, CH, IT, CL, MX). Alle Länder erscheinen als Vorschlag beim Tippen (Code oder Name), freie Eingabe ist ebenfalls möglich; bereits gespeicherte Werte bleiben erhalten.</small>';
+echo '            <small class="jsonld-x26 help-block">ISO-Ländercode (z. B. DE, AT, CH, IT, CL, MX). Alle Länder erscheinen als Vorschlag beim Tippen (Code oder Name), freie Eingabe ist ebenfalls möglich; bereits gespeicherte Werte bleiben erhalten.</small>';
 echo '          </div>';
 
 echo '        </div>';
@@ -501,7 +509,7 @@ echo '        <div class="panel-body">';
 echo '          <div class="form-group">';
 echo '            <label for="org_custom_jsonld_raw">Zusätzliche JSON-LD Felder (JSON-Objekt):</label>';
 echo '            <textarea name="org_custom_jsonld_raw" id="org_custom_jsonld_raw" class="form-control" rows="8" placeholder="{&#10;  &quot;keywords&quot;: [&quot;jsonld&quot;, &quot;seo&quot;],&#10;  &quot;additionalType&quot;: &quot;https://example.com/types/custom&quot;&#10;}">' . htmlspecialchars((string) ($organizationConfig['custom_jsonld_raw'] ?? '')) . '</textarea>';
-echo '            <small id="org_custom_jsonld_help" class="help-block" style="color: #999;">Optionales JSON-Objekt mit Zusatzfeldern. @context, @type und @id werden ignoriert.</small>';
+echo '            <small id="org_custom_jsonld_help" class="jsonld-x26 help-block">Optionales JSON-Objekt mit Zusatzfeldern. @context, @type und @id werden ignoriert.</small>';
 echo '          </div>';
 echo '        </div>';
 echo '      </div>';
@@ -515,7 +523,7 @@ echo '    </div>';
 echo '  </div>';
 echo '</div>';
 
-echo '<style>';
+echo '<style nonce="' . Response::getNonce() . '">';
 echo '#jsonld-manager .rex-form-panel-footer {';
 echo '    padding: 12px !important;';
 echo '    background: rgba(0, 0, 0, .28) !important;';
@@ -548,7 +556,4 @@ echo '</div>';
 
 $content = ob_get_clean();
 
-$fragment = new rex_fragment();
-$fragment->setVar('title', 'Organization Schema', false);
-$fragment->setVar('body', $content, false);
-echo $fragment->parse('core/page/section.php');
+echo Ui::section('Organization Schema', $content);

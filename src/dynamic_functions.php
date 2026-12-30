@@ -2,6 +2,14 @@
 
 namespace FriendsOfRedaxo\JsonLdManager {
 
+use Redaxo\Core\Addon\Addon;
+use Redaxo\Core\Core;
+use Redaxo\Core\Database\Sql;
+use Redaxo\Core\Filesystem\Url;
+use Redaxo\Core\Http\Request;
+use Redaxo\Core\Language\Language;
+use Yakamara\YRewrite\YRewrite;
+
 /**
  * Dynamisches JSON-LD für URL-Profile generieren.
  *
@@ -25,8 +33,8 @@ function generateDynamicJsonLd(int|string $profileId, int|string $dataId): strin
         }
 
         // URL-Profil laden
-        $profile = \rex_sql::factory()->getArray(
-            'SELECT * FROM ' . \rex::getTable('url_generator_profile') . ' WHERE id = ?',
+        $profile = Sql::factory()->getArray(
+            'SELECT * FROM ' . Core::TABLE_PREFIX . 'url_generator_profile' . ' WHERE id = ?',
             [$profileId]
         );
         
@@ -36,8 +44,8 @@ function generateDynamicJsonLd(int|string $profileId, int|string $dataId): strin
         $profile = $profile[0];
         
         // Mapping für dieses Profil laden
-        $mapping = \rex_sql::factory()->getArray(
-            'SELECT * FROM ' . \rex::getTable('jsonld_url_profile_mappings') . ' WHERE url_profile_id = ? AND active = 1',
+        $mapping = Sql::factory()->getArray(
+            'SELECT * FROM ' . Core::TABLE_PREFIX . 'jsonld_url_profile_mappings' . ' WHERE url_profile_id = ? AND active = 1',
             [$profileId]
         );
         
@@ -69,7 +77,7 @@ function generateDynamicJsonLd(int|string $profileId, int|string $dataId): strin
         }
         
         // WICHTIG: YForm-Tabellenname bereits mit rex_ Prefix - nicht nochmal durch getTable() hinzufügen!
-        $dataRow = \rex_sql::factory()->getArray(
+        $dataRow = Sql::factory()->getArray(
             'SELECT * FROM ' . $yformTableName . ' WHERE id = ?',
             [$dataId]
         );
@@ -95,7 +103,7 @@ function generateDynamicJsonLd(int|string $profileId, int|string $dataId): strin
         ];
         
         // Aktuelle URL als @id verwenden
-        $requestPath = (string) \rex_server('REQUEST_URI', 'string', '/');
+        $requestPath = (string) Request::server('REQUEST_URI', 'string', '/');
         $requestPath = '/' . ltrim(parse_url($requestPath, PHP_URL_PATH) ?: '', '/');
         $baseUrl = DomainConfig::getBaseUrl();
         $schema['@id'] = rtrim($baseUrl, '/') . $requestPath;
@@ -138,10 +146,10 @@ function generateDynamicJsonLd(int|string $profileId, int|string $dataId): strin
                             
                             // Spezial-Behandlung für Bilder
                             if (in_array($schemaProperty, ['image', 'photo']) && !empty($value)) {
-                                if (\rex_addon::get('yrewrite')->isAvailable() && class_exists('rex_yrewrite')) {
-                                    $schema[$schemaProperty] = \rex_yrewrite::getFullPath('media/' . $value);
+                                if (Addon::exists('yrewrite') && class_exists(YRewrite::class)) {
+                                    $schema[$schemaProperty] = YRewrite::getFullPath('media/' . $value);
                                 } else {
-                                    $schema[$schemaProperty] = \rex_url::frontend('media/' . $value);
+                                    $schema[$schemaProperty] = Url::frontend('media/' . $value);
                                 }
                             } else {
                                 $schema[$schemaProperty] = $value;
@@ -161,10 +169,10 @@ function generateDynamicJsonLd(int|string $profileId, int|string $dataId): strin
                 
                 // Spezial-Behandlung für Bilder
                 if (in_array($schemaProperty, ['image', 'photo']) && !empty($value)) {
-                    if (\rex_addon::get('yrewrite')->isAvailable() && class_exists('rex_yrewrite')) {
-                        $schema[$schemaProperty] = \rex_yrewrite::getFullPath('media/' . $value);
+                    if (Addon::exists('yrewrite') && class_exists(YRewrite::class)) {
+                        $schema[$schemaProperty] = YRewrite::getFullPath('media/' . $value);
                     } else {
-                        $schema[$schemaProperty] = \rex_url::frontend('media/' . $value);
+                        $schema[$schemaProperty] = Url::frontend('media/' . $value);
                     }
                 } else {
                     $schema[$schemaProperty] = $value;
@@ -177,7 +185,7 @@ function generateDynamicJsonLd(int|string $profileId, int|string $dataId): strin
         
         $meta = [
             'article_id' => 0,
-            'clang_id' => (int) \rex_clang::getCurrentId(),
+            'clang_id' => (int) Language::getCurrentId(),
             'branch_id' => null,
             'types' => [$mapping['schema_type']],
             'dynamic_profile_id' => (int) $profileId,
@@ -195,7 +203,7 @@ function generateDynamicJsonLd(int|string $profileId, int|string $dataId): strin
         return $html;
         
     } catch (\Exception $e) {
-        if (\rex::isDebugMode()) {
+        if (Core::isDevMode()) {
             return '<!-- JSON-LD Error: ' . htmlspecialchars($e->getMessage(), ENT_QUOTES) . ' -->' . "\n";
         }
         return '';

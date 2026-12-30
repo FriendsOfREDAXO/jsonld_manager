@@ -1,0 +1,34 @@
+{
+    "name": "friendsofredaxo/jsonld_manager",
+    "description": "Strukturierte Daten (JSON-LD, Schema.org) und llms.txt für REDAXO",
+    "type": "redaxo-addon",
+    "version": "2.0.0-beta.1",
+    "license": "MIT",
+    "homepage": "https://github.com/FriendsOfREDAXO/jsonld_manager",
+    "authors": [
+        { "name": "Friends Of REDAXO", "homepage": "https://github.com/FriendsOfREDAXO" },
+        { "name": "Oliver Kreischer", "homepage": "https://github.com/olien" }
+    ],
+    "require": {
+        "php": "^8.5",
+        "redaxo/core": "^6.0@dev"
+    },
+    "suggest": {
+        "yakamara/yrewrite": "Eigene URLs, SEO-Felder und mehrere Domains",
+        "yakamara/yform": "Tabellen für FAQ- und Listen-Schemas"
+    },
+    "autoload": {
+        "psr-4": {
+            "FriendsOfRedaxo\\JsonLdManager\\": "src/"
+        },
+        "files": [
+            "src/functions.php",
+            "src/dynamic_functions.php"
+        ]
+    },
+    "extra": {
+        "redaxo": {
+            "addon-class": "FriendsOfRedaxo\\JsonLdManager\\JsonLdManagerAddon"
+        }
+    }
+}

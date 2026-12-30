@@ -1,10 +1,13 @@
 <?php
 
 use FriendsOfRedaxo\JsonLdManager\DomainConfig;
+use FriendsOfRedaxo\JsonLdManager\JsonLdManagerAddon;
+use Redaxo\Core\Backend\Controller;
+use Redaxo\Core\Translation\I18n;
+use Redaxo\Core\View\View;
 
-$version = rex_addon::get('jsonld_manager')->getVersion();
-$domainDisplay = DomainConfig::renderDomainDisplay();
+use function Redaxo\Core\View\escape;
 
-echo rex_view::title('JSON-LD Manager <small style="opacity:.7;font-size:.6em;">v' . rex_escape($version) . $domainDisplay . '</small>');
+echo View::title(I18n::msg('jsonld_manager_title') . ' <small>v' . escape(JsonLdManagerAddon::instance()->getVersion()) . '</small>' . DomainConfig::renderDomainDisplay());
 
-rex_be_controller::includeCurrentPageSubPath();
+Controller::includeCurrentPageSubPath();

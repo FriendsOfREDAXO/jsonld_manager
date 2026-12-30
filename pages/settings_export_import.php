@@ -1,4 +1,20 @@
 <?php
+
+use FriendsOfRedaxo\JsonLdManager\Ui;
+use Redaxo\Core\Addon\Addon;
+use Redaxo\Core\Config;
+use Redaxo\Core\Content\Template;
+use Redaxo\Core\Core;
+use Redaxo\Core\Database\Sql;
+use Redaxo\Core\Filesystem\Url;
+use Redaxo\Core\Http\Request;
+use Redaxo\Core\Http\Response;
+use Redaxo\Core\Language\Language;
+use Redaxo\Core\Security\CsrfToken;
+use Redaxo\Core\View\Message;
+use Yakamara\YRewrite\YRewrite;
+
+use function Redaxo\Core\View\escape;
 /**
  * JSON-LD Manager - Export / Import (Stufe 1: globale Angaben)
  *
@@ -20,9 +36,9 @@
 
 use FriendsOfRedaxo\JsonLdManager\DomainConfig;
 
-$addon = rex_addon::get('jsonld_manager');
-$func = rex_request('func', 'string', '');
-$csrfToken = rex_csrf_token::factory('jsonld_manager_settings');
+$addon = Addon::require('jsonld_manager');
+$func = Request::request('func', 'string', '');
+$csrfToken = CsrfToken::factory('jsonld_manager_settings');
 $csrfTokenField = $csrfToken->getHiddenField();
 $message = '';
 
@@ -60,22 +76,36 @@ function jsonld_ei_domain_hosts(): array
 function jsonld_ei_clang_codes(): array
 {
     $map = [];
-    foreach (rex_clang::getAll() as $clang) {
-        $map[$clang->getId()] = $clang->getCode();
+    foreach (Language::getAll() as $clang) {
+        $map[$clang->id] = $clang->code;
     }
     return $map;
 }
 
-/** id => name. */
+/** key => name. */
 function jsonld_ei_templates(): array
 {
+    $map = array_map(static fn (Template $template): string => $template->name, Template::getAll());
+    asort($map, SORT_NATURAL | SORT_FLAG_CASE);
+    return $map;
+}
+
+/**
+ * Templates einer Exportdatei als Quell-Kennung => Name.
+ * Dateien aus REDAXO 5 nennen Template-IDs (enabled_ids), Dateien aus REDAXO 6 Template-Keys (enabled_keys).
+ *
+ * @param array<mixed> $value Wert von "global_settings"
+ * @param array<int|string, string> $sourceTemplates
+ * @return array<string, string>
+ */
+function jsonld_ei_source_templates(array $value, array $sourceTemplates): array
+{
+    $templates = (array) ($value['templates'] ?? []);
     $map = [];
-    try {
-        foreach (rex_sql::factory()->getArray('SELECT id, name FROM ' . rex::getTable('template') . ' ORDER BY name ASC') as $row) {
-            $map[(int) $row['id']] = (string) $row['name'];
+    foreach (array_merge((array) ($templates['enabled_ids'] ?? []), (array) ($templates['enabled_keys'] ?? [])) as $ref) {
+        if (is_int($ref) || is_string($ref)) {
+            $map[(string) $ref] = (string) ($sourceTemplates[$ref] ?? '') ?: (string) $ref;
         }
-    } catch (\Throwable $e) {
-        // ohne Templates weiter
     }
     return $map;
 }
@@ -83,8 +113,8 @@ function jsonld_ei_templates(): array
 function jsonld_ei_branches_table_has_domain_column(): bool
 {
     try {
-        return rex_sql::factory()
-            ->getArray('SHOW COLUMNS FROM ' . rex::getTable('jsonld_localbusiness_branches') . ' LIKE "domain_id"') !== [];
+        return Sql::factory()
+            ->getArray('SHOW COLUMNS FROM ' . Core::TABLE_PREFIX . 'jsonld_localbusiness_branches' . ' LIKE "domain_id"') !== [];
     } catch (\Throwable $e) {
         return false;
     }
@@ -127,13 +157,13 @@ function jsonld_ei_classify_key(string $key): ?array
 /** Baut die komplette Export-Struktur. */
 function jsonld_ei_build_export(): array
 {
-    $addon = rex_addon::get('jsonld_manager');
+    $addon = Addon::require('jsonld_manager');
     $domainHosts = jsonld_ei_domain_hosts();
     $clangCodes = jsonld_ei_clang_codes();
 
     $entries = [];
     $skipped = [];
-    foreach ((array) rex_config::get('jsonld_manager') as $key => $value) {
+    foreach ((array) Config::get('jsonld_manager') as $key => $value) {
         $key = (string) $key;
         $meta = jsonld_ei_classify_key($key);
         if ($meta === null) {
@@ -154,8 +184,8 @@ function jsonld_ei_build_export(): array
 
     $branches = [];
     try {
-        $rows = rex_sql::factory()->getArray(
-            'SELECT * FROM ' . rex::getTable('jsonld_localbusiness_branches') . ' ORDER BY clang_id ASC, sort_order ASC, id ASC'
+        $rows = Sql::factory()->getArray(
+            'SELECT * FROM ' . Core::TABLE_PREFIX . 'jsonld_localbusiness_branches' . ' ORDER BY clang_id ASC, sort_order ASC, id ASC'
         );
         foreach ($rows as $row) {
             $domainId = array_key_exists('domain_id', $row) && $row['domain_id'] !== null ? (int) $row['domain_id'] : null;
@@ -181,8 +211,8 @@ function jsonld_ei_build_export(): array
         'meta' => [
             'exported_at' => date('c'),
             'addon_version' => (string) $addon->getVersion(),
-            'redaxo_version' => rex::getVersion(),
-            'server' => rex::getServer(),
+            'redaxo_version' => Core::getVersion(),
+            'server' => Url::absoluteBase(),
             'multidomain' => DomainConfig::isMultiDomain(),
             'domains' => $domainHosts,
             'clangs' => $clangCodes,
@@ -295,29 +325,28 @@ function jsonld_ei_apply_import(array $data, array $opts): array
             $targetKey .= '_clang_' . $targetClangId;
         }
 
-        // Template-IDs in den Grundeinstellungen umschreiben
-        if ($base === 'global_settings' && is_array($value) && isset($value['templates']['enabled_ids']) && is_array($value['templates']['enabled_ids'])) {
-            $remapped = [];
+        // Templates der Quelle auf Template-Keys dieser Installation umschreiben
+        if ($base === 'global_settings' && is_array($value)) {
+            $enabledKeys = [];
             $dropped = [];
-            foreach ($value['templates']['enabled_ids'] as $oldId) {
-                $name = (string) ($sourceTemplates[(int) $oldId] ?? '');
-                $mappedTpl = $name !== '' ? ($templateMap[$name] ?? 'skip') : 'skip';
-                if ($mappedTpl === 'skip' || $mappedTpl === '') {
-                    $dropped[] = $name !== '' ? $name : ('ID ' . (int) $oldId);
+            foreach (jsonld_ei_source_templates($value, $sourceTemplates) as $name) {
+                $target = (string) ($templateMap[$name] ?? 'skip');
+                if ($target === 'skip' || !Template::exists($target)) {
+                    $dropped[] = $name;
                     continue;
                 }
-                $remapped[] = (int) $mappedTpl;
+                $enabledKeys[] = $target;
             }
-            $value['templates']['enabled_ids'] = array_values(array_unique($remapped));
+            $value['templates'] = ['enabled_keys' => array_values(array_unique($enabledKeys))];
             if ($dropped !== []) {
-                $add('warning', 'Grundeinstellungen: Template-Zuordnung entfernt für ' . implode(', ', array_map('strval', $dropped)) . ' (nicht gefunden).');
+                $add('warning', 'Grundeinstellungen: Template-Zuordnung entfernt für ' . implode(', ', $dropped) . ' (nicht zugeordnet).');
             }
         }
 
         // Grundeinstellungen: den Debug-Modus der Zielinstallation NICHT durch die
         // Datei überschreiben (sonst geht evtl. ungewollt das Frontend-Debug-Overlay live).
         if ($base === 'global_settings' && is_array($value) && isset($value['settings']) && is_array($value['settings'])) {
-            $currentSettings = (array) rex_config::get('jsonld_manager', $targetKey, []);
+            $currentSettings = (array) Config::get('jsonld_manager', $targetKey, []);
             $currentDebug = $currentSettings['settings']['debug_mode'] ?? false;
             if (array_key_exists('debug_mode', $value['settings'])) {
                 $value['settings']['debug_mode'] = $currentDebug;
@@ -325,9 +354,9 @@ function jsonld_ei_apply_import(array $data, array $opts): array
             }
         }
 
-        $existed = rex_config::has('jsonld_manager', $targetKey);
+        $existed = Config::has('jsonld_manager', $targetKey);
         try {
-            rex_config::set('jsonld_manager', $targetKey, $value);
+            Config::set('jsonld_manager', $targetKey, $value);
             $stats['config_written']++;
             $add('success', ($existed ? 'Überschrieben: ' : 'Neu angelegt: ') . $targetKey);
         } catch (\Throwable $e) {
@@ -339,7 +368,7 @@ function jsonld_ei_apply_import(array $data, array $opts): array
     // ---- Standorte ----
     if (in_array('branches', $scopes, true) && $data['branches'] !== []) {
         $hasDomainColumn = jsonld_ei_branches_table_has_domain_column();
-        $table = rex::getTable('jsonld_localbusiness_branches');
+        $table = Core::TABLE_PREFIX . 'jsonld_localbusiness_branches';
 
         // nach Ziel-Bucket gruppieren
         $buckets = []; // key => ['clang'=>int,'domain'=>?int,'rows'=>[]]
@@ -375,7 +404,7 @@ function jsonld_ei_apply_import(array $data, array $opts): array
             $buckets[$bucketKey]['rows'][] = $branch;
         }
 
-        $db = rex_sql::factory();
+        $db = Sql::factory();
         try {
             $db->beginTransaction();
             foreach ($buckets as $bucket) {
@@ -430,7 +459,7 @@ function jsonld_ei_apply_import(array $data, array $opts): array
                     }
 
                     if ($matchId !== null) {
-                        $upd = rex_sql::factory();
+                        $upd = Sql::factory();
                         $upd->setTable($table);
                         $upd->setWhere('id = :id', ['id' => $matchId]);
                         $upd->setValues($values);
@@ -442,7 +471,7 @@ function jsonld_ei_apply_import(array $data, array $opts): array
                         $updated++;
                     } else {
                         $values['created'] = date('Y-m-d H:i:s');
-                        $ins = rex_sql::factory();
+                        $ins = Sql::factory();
                         $ins->setTable($table);
                         $ins->setValues($values);
                         $ins->insert();
@@ -464,7 +493,7 @@ function jsonld_ei_apply_import(array $data, array $opts): array
                 }
                 $deleted = 0;
                 if ($obsoleteIds !== []) {
-                    $del = rex_sql::factory();
+                    $del = Sql::factory();
                     $del->setQuery(
                         'DELETE FROM ' . $table . ' WHERE id IN (' . implode(',', array_fill(0, count($obsoleteIds), '?')) . ')',
                         $obsoleteIds
@@ -477,13 +506,13 @@ function jsonld_ei_apply_import(array $data, array $opts): array
                     $keepMain = (int) $mainIds[0];
                     $others = array_values(array_diff($usedIds, [$keepMain]));
                     if ($others !== []) {
-                        $fix = rex_sql::factory();
+                        $fix = Sql::factory();
                         $fix->setQuery(
                             'UPDATE ' . $table . ' SET is_main_branch = 0 WHERE id IN (' . implode(',', array_fill(0, count($others), '?')) . ')',
                             $others
                         );
                     }
-                    $fixMain = rex_sql::factory();
+                    $fixMain = Sql::factory();
                     $fixMain->setQuery('UPDATE ' . $table . ' SET is_main_branch = 1 WHERE id = ?', [$keepMain]);
                 }
 
@@ -506,16 +535,6 @@ function jsonld_ei_apply_import(array $data, array $opts): array
         }
     }
 
-    // Frontend-Cache sicherheitshalber leeren
-    try {
-        if (class_exists('FriendsOfRedaxo\\JsonLdManager\\Frontend\\Renderer')) {
-            \FriendsOfRedaxo\JsonLdManager\Frontend\Renderer::clearCache();
-        }
-        rex_cache::deleteNamespace('jsonld_manager');
-    } catch (\Throwable $e) {
-        // egal
-    }
-
     return ['stats' => $stats, 'lines' => $lines];
 }
 
@@ -524,21 +543,16 @@ function jsonld_ei_apply_import(array $data, array $opts): array
 // ===================================================================
 if ($func === 'jsonld_export') {
     if (!$csrfToken->isValid()) {
-        $message .= rex_view::error('Sicherheitsprüfung fehlgeschlagen (CSRF). Bitte Seite neu laden.');
+        $message .= Message::error('Sicherheitsprüfung fehlgeschlagen (CSRF). Bitte Seite neu laden.');
     } else {
         $json = json_encode(jsonld_ei_build_export(), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         if (!is_string($json)) {
-            $message .= rex_view::error('Export konnte nicht erzeugt werden.');
+            $message .= Message::error('Export konnte nicht erzeugt werden.');
         } else {
-            $host = (string) (parse_url(rex::getServer(), PHP_URL_HOST) ?: 'redaxo');
+            $host = (string) (parse_url(Url::absoluteBase(), PHP_URL_HOST) ?: 'redaxo');
             $filename = 'jsonld-manager_' . preg_replace('/[^a-z0-9]+/i', '-', $host) . '_' . date('Ymd-His') . '.json';
-            while (ob_get_level() > 0) {
-                ob_end_clean();
-            }
-            header('Content-Type: application/json; charset=utf-8');
-            header('Content-Disposition: attachment; filename="' . $filename . '"');
-            header('Content-Length: ' . strlen($json));
-            echo $json;
+            Response::cleanOutputBuffers();
+            Response::sendResource($json, 'application/json', contentDisposition: 'attachment', filename: $filename);
             exit;
         }
     }
@@ -552,22 +566,22 @@ $previewPayload = '';  // Roh-JSON (base64) für den Apply-Schritt
 
 if ($func === 'jsonld_import_preview') {
     if (!$csrfToken->isValid()) {
-        $message .= rex_view::error('Sicherheitsprüfung fehlgeschlagen (CSRF). Bitte Seite neu laden.');
+        $message .= Message::error('Sicherheitsprüfung fehlgeschlagen (CSRF). Bitte Seite neu laden.');
     } else {
         $upload = $_FILES['import_file'] ?? null;
         if (!is_array($upload) || (int) ($upload['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
-            $message .= rex_view::warning('Bitte zuerst eine Exportdatei auswählen.');
+            $message .= Message::warning('Bitte zuerst eine Exportdatei auswählen.');
         } elseif ((int) $upload['error'] !== UPLOAD_ERR_OK) {
-            $message .= rex_view::error('Datei-Upload fehlgeschlagen.');
+            $message .= Message::error('Datei-Upload fehlgeschlagen.');
         } elseif ((int) ($upload['size'] ?? 0) > JSONLD_EI_MAX_UPLOAD_BYTES) {
-            $message .= rex_view::error('Die Datei ist zu groß (max. ' . (JSONLD_EI_MAX_UPLOAD_BYTES / 1024 / 1024) . ' MB).');
+            $message .= Message::error('Die Datei ist zu groß (max. ' . (JSONLD_EI_MAX_UPLOAD_BYTES / 1024 / 1024) . ' MB).');
         } elseif (!is_uploaded_file((string) ($upload['tmp_name'] ?? ''))) {
-            $message .= rex_view::error('Ungültiger Upload.');
+            $message .= Message::error('Ungültiger Upload.');
         } else {
             $raw = (string) file_get_contents((string) $upload['tmp_name']);
             $parsed = jsonld_ei_parse_payload($raw);
             if (!$parsed['ok']) {
-                $message .= rex_view::error($parsed['error']);
+                $message .= Message::error($parsed['error']);
             } else {
                 $previewData = $parsed['data'];
                 $previewPayload = base64_encode($raw);
@@ -581,27 +595,27 @@ if ($func === 'jsonld_import_preview') {
 // ===================================================================
 if ($func === 'jsonld_import_apply') {
     if (!$csrfToken->isValid()) {
-        $message .= rex_view::error('Sicherheitsprüfung fehlgeschlagen (CSRF). Bitte Seite neu laden.');
-    } elseif (rex_post('import_confirm', 'int', 0) !== 1) {
-        $message .= rex_view::error('Bitte bestätigen Sie, dass vorhandene Daten ersetzt werden dürfen.');
+        $message .= Message::error('Sicherheitsprüfung fehlgeschlagen (CSRF). Bitte Seite neu laden.');
+    } elseif (Request::post('import_confirm', 'int', 0) !== 1) {
+        $message .= Message::error('Bitte bestätigen Sie, dass vorhandene Daten ersetzt werden dürfen.');
     } else {
-        $raw = base64_decode(rex_post('import_payload', 'string', ''), true);
+        $raw = base64_decode(Request::post('import_payload', 'string', ''), true);
         $parsed = is_string($raw) ? jsonld_ei_parse_payload($raw) : ['ok' => false, 'error' => 'Import-Daten fehlen.', 'data' => []];
         if (!$parsed['ok']) {
-            $message .= rex_view::error($parsed['error']);
+            $message .= Message::error($parsed['error']);
         } else {
             $opts = [
                 'scopes' => array_values(array_intersect(
                     ['schemas', 'settings', 'llms', 'legacy', 'branches'],
-                    (array) rex_post('import_scopes', 'array', [])
+                    (array) Request::post('import_scopes', 'array', [])
                 )),
-                'domain_map' => (array) rex_post('domain_map', 'array', []),
-                'clang_map' => (array) rex_post('clang_map', 'array', []),
-                'template_map' => (array) rex_post('template_map', 'array', []),
+                'domain_map' => (array) Request::post('domain_map', 'array', []),
+                'clang_map' => (array) Request::post('clang_map', 'array', []),
+                'template_map' => (array) Request::post('template_map', 'array', []),
             ];
 
             if ($opts['scopes'] === []) {
-                $message .= rex_view::warning('Es wurde kein Bereich zum Importieren ausgewählt.');
+                $message .= Message::warning('Es wurde kein Bereich zum Importieren ausgewählt.');
             } else {
                 $result = jsonld_ei_apply_import($parsed['data'], $opts);
                 $s = $result['stats'];
@@ -609,16 +623,16 @@ if ($func === 'jsonld_import_apply') {
                     . 'Config geschrieben: ' . $s['config_written'] . ', übersprungen: ' . $s['config_skipped'] . '. '
                     . 'Standorte: ' . $s['branches_updated'] . ' aktualisiert / ' . $s['branches_inserted'] . ' neu / ' . $s['branches_deleted'] . ' entfernt'
                     . ($s['branch_buckets'] > 0 ? ' (' . $s['branch_buckets'] . ' Sprach-/Domain-Bereiche)' : '') . '.';
-                $message .= rex_view::success($summary);
+                $message .= Message::success($summary);
 
                 $rows = '';
                 foreach ($result['lines'] as $line) {
                     $cls = ['success' => 'text-success', 'warning' => 'text-warning', 'error' => 'text-danger'][$line['level']] ?? '';
-                    $rows .= '<li class="' . $cls . '">' . rex_escape($line['text']) . '</li>';
+                    $rows .= '<li class="' . $cls . '">' . escape($line['text']) . '</li>';
                 }
                 if ($rows !== '') {
                     $message .= '<div class="panel panel-default"><div class="panel-heading"><strong>Import-Bericht</strong></div>'
-                        . '<div class="panel-body"><ul style="margin:0; padding-left:18px; max-height:340px; overflow:auto;">' . $rows . '</ul></div></div>';
+                        . '<div class="panel-body"><ul class="jsonld-x40">' . $rows . '</ul></div></div>';
                 }
             }
         }
@@ -630,7 +644,7 @@ if ($func === 'jsonld_import_apply') {
 // ===================================================================
 echo $message;
 
-$availableClangs = rex_clang::getAll();
+$availableClangs = Language::getAll();
 $availableDomains = jsonld_ei_domain_hosts();
 $availableTemplates = jsonld_ei_templates();
 
@@ -705,11 +719,8 @@ ob_start();
     $usedTemplateNames = [];
     foreach ($previewData['config'] as $entry) {
         if (($entry['base'] ?? '') === 'global_settings' && is_array($entry['value'] ?? null)) {
-            foreach ((array) ($entry['value']['templates']['enabled_ids'] ?? []) as $tid) {
-                $nm = (string) ($srcTemplates[(int) $tid] ?? '');
-                if ($nm !== '') {
-                    $usedTemplateNames[$nm] = true;
-                }
+            foreach (jsonld_ei_source_templates($entry['value'], $srcTemplates) as $nm) {
+                $usedTemplateNames[$nm] = true;
             }
         }
     }
@@ -720,7 +731,7 @@ ob_start();
     }
     $targetClangsByCode = [];
     foreach ($availableClangs as $clang) {
-        $targetClangsByCode[$clang->getCode()] = $clang->getId();
+        $targetClangsByCode[$clang->code] = $clang->id;
     }
     $targetDomainsByHost = [];
     foreach ($availableDomains as $did => $dhost) {
@@ -738,16 +749,16 @@ ob_start();
     <form method="post" action="">
         <input type="hidden" name="func" value="jsonld_import_apply">
         <?= $csrfTokenField ?>
-        <input type="hidden" name="import_payload" value="<?= rex_escape($previewPayload) ?>">
+        <input type="hidden" name="import_payload" value="<?= escape($previewPayload) ?>">
 
         <div class="panel panel-primary">
             <header class="panel-heading"><h1 class="panel-title">Import vorbereiten</h1></header>
             <div class="panel-body">
-                <p class="help-block" style="margin-bottom: 0;">
-                    Quelle: <strong><?= rex_escape((string) ($meta['server'] ?? '?')) ?></strong>
-                    &middot; Addon <?= rex_escape((string) ($meta['addon_version'] ?? '?')) ?>
-                    &middot; REDAXO <?= rex_escape((string) ($meta['redaxo_version'] ?? '?')) ?>
-                    &middot; erstellt <?= rex_escape((string) ($meta['exported_at'] ?? '?')) ?>
+                <p class="jsonld-x24 help-block">
+                    Quelle: <strong><?= escape((string) ($meta['server'] ?? '?')) ?></strong>
+                    &middot; Addon <?= escape((string) ($meta['addon_version'] ?? '?')) ?>
+                    &middot; REDAXO <?= escape((string) ($meta['redaxo_version'] ?? '?')) ?>
+                    &middot; erstellt <?= escape((string) ($meta['exported_at'] ?? '?')) ?>
                 </p>
             </div>
         </div>
@@ -759,7 +770,7 @@ ob_start();
                 <div class="checkbox"><label><input type="checkbox" name="import_scopes[]" value="branches" checked> LocalBusiness-Standorte <span class="text-muted">(<?= count($previewData['branches']) ?>)</span></label></div>
                 <div class="checkbox"><label><input type="checkbox" name="import_scopes[]" value="settings" checked> Grundeinstellungen <span class="text-muted">(<?= (int) $blockCounts['settings'] ?>)</span></label></div>
                 <div class="checkbox"><label><input type="checkbox" name="import_scopes[]" value="llms"<?= $blockCounts['llms'] > 0 ? ' checked' : '' ?>> llms.txt-Inhalte <span class="text-muted">(<?= (int) $blockCounts['llms'] ?>)</span></label></div>
-                <div class="checkbox" style="margin-bottom: 0;"><label><input type="checkbox" name="import_scopes[]" value="legacy"<?= $blockCounts['legacy'] > 0 ? ' checked' : '' ?>> Legacy-Meta-Rohdaten <span class="text-muted">(<?= (int) $blockCounts['legacy'] ?>)</span></label></div>
+                <div class="jsonld-x24 checkbox"><label><input type="checkbox" name="import_scopes[]" value="legacy"<?= $blockCounts['legacy'] > 0 ? ' checked' : '' ?>> Legacy-Meta-Rohdaten <span class="text-muted">(<?= (int) $blockCounts['legacy'] ?>)</span></label></div>
             </div>
         </div>
 
@@ -767,17 +778,17 @@ ob_start();
             <div class="panel panel-primary">
                 <header class="panel-heading"><h1 class="panel-title">2. Sprachen zuordnen</h1></header>
                 <div class="panel-body">
-                    <table class="table table-striped" style="margin-bottom: 0;">
-                        <thead><tr><th style="width: 30%;">Quelle (Code)</th><th>Ziel</th></tr></thead>
+                    <table class="jsonld-x24 table table-striped">
+                        <thead><tr><th class="jsonld-x41">Quelle (Code)</th><th>Ziel</th></tr></thead>
                         <tbody>
                         <?php foreach (array_keys($usedClangCodes) as $code): ?>
                             <tr>
-                                <td style="vertical-align: middle;"><code><?= rex_escape($code) ?></code></td>
+                                <td class="jsonld-x42"><code><?= escape($code) ?></code></td>
                                 <td>
-                                    <select name="clang_map[<?= rex_escape($code) ?>]" class="form-control">
+                                    <select name="clang_map[<?= escape($code) ?>]" class="form-control">
                                         <?php foreach ($availableClangs as $clang): ?>
-                                            <option value="<?= (int) $clang->getId() ?>"<?= isset($targetClangsByCode[$code]) && $targetClangsByCode[$code] === $clang->getId() ? ' selected' : '' ?>>
-                                                <?= rex_escape($clang->getName() . ' (' . $clang->getCode() . ')') ?>
+                                            <option value="<?= (int) $clang->id ?>"<?= isset($targetClangsByCode[$code]) && $targetClangsByCode[$code] === $clang->id ? ' selected' : '' ?>>
+                                                <?= escape($clang->name . ' (' . $clang->code . ')') ?>
                                             </option>
                                         <?php endforeach; ?>
                                         <option value="skip"<?= isset($targetClangsByCode[$code]) ? '' : ' selected' ?>>— überspringen —</option>
@@ -796,22 +807,22 @@ ob_start();
                 <header class="panel-heading"><h1 class="panel-title">3. Domains zuordnen</h1></header>
                 <div class="panel-body">
                     <?php if (!$availableDomains): ?>
-                        <p class="help-block" style="margin-bottom: 0;">Diese Installation hat keine YRewrite-Domains. Domain-gebundene Angaben werden als global importiert.</p>
+                        <p class="jsonld-x24 help-block">Diese Installation hat keine YRewrite-Domains. Domain-gebundene Angaben werden als global importiert.</p>
                         <?php foreach (array_keys($usedDomainHosts) as $host): ?>
-                            <input type="hidden" name="domain_map[<?= rex_escape($host) ?>]" value="global">
+                            <input type="hidden" name="domain_map[<?= escape($host) ?>]" value="global">
                         <?php endforeach; ?>
                     <?php else: ?>
-                        <table class="table table-striped" style="margin-bottom: 0;">
-                            <thead><tr><th style="width: 30%;">Quelle (Host)</th><th>Ziel</th></tr></thead>
+                        <table class="jsonld-x24 table table-striped">
+                            <thead><tr><th class="jsonld-x41">Quelle (Host)</th><th>Ziel</th></tr></thead>
                             <tbody>
                             <?php foreach (array_keys($usedDomainHosts) as $host): ?>
                                 <tr>
-                                    <td style="vertical-align: middle;"><code><?= rex_escape($host) ?></code></td>
+                                    <td class="jsonld-x42"><code><?= escape($host) ?></code></td>
                                     <td>
-                                        <select name="domain_map[<?= rex_escape($host) ?>]" class="form-control">
+                                        <select name="domain_map[<?= escape($host) ?>]" class="form-control">
                                             <?php foreach ($availableDomains as $did => $dhost): ?>
                                                 <option value="<?= (int) $did ?>"<?= isset($targetDomainsByHost[$host]) && $targetDomainsByHost[$host] === $did ? ' selected' : '' ?>>
-                                                    <?= rex_escape($dhost) ?>
+                                                    <?= escape($dhost) ?>
                                                 </option>
                                             <?php endforeach; ?>
                                             <option value="global">Als global importieren</option>
@@ -831,17 +842,17 @@ ob_start();
             <div class="panel panel-primary">
                 <header class="panel-heading"><h1 class="panel-title">4. Templates zuordnen <small>(Grundeinstellungen)</small></h1></header>
                 <div class="panel-body">
-                    <table class="table table-striped" style="margin-bottom: 0;">
-                        <thead><tr><th style="width: 30%;">Quelle (Name)</th><th>Ziel</th></tr></thead>
+                    <table class="jsonld-x24 table table-striped">
+                        <thead><tr><th class="jsonld-x41">Quelle (Name)</th><th>Ziel</th></tr></thead>
                         <tbody>
-                        <?php foreach (array_keys($usedTemplateNames) as $tname): ?>
+                        <?php foreach (array_map(strval(...), array_keys($usedTemplateNames)) as $tname): ?>
                             <tr>
-                                <td style="vertical-align: middle;"><?= rex_escape($tname) ?></td>
+                                <td class="jsonld-x42"><?= escape($tname) ?></td>
                                 <td>
-                                    <select name="template_map[<?= rex_escape($tname) ?>]" class="form-control">
+                                    <select name="template_map[<?= escape($tname) ?>]" class="form-control">
                                         <?php foreach ($availableTemplates as $tid => $targetName): ?>
-                                            <option value="<?= (int) $tid ?>"<?= isset($targetTemplatesByName[$tname]) && $targetTemplatesByName[$tname] === $tid ? ' selected' : '' ?>>
-                                                <?= rex_escape($targetName . ' (ID ' . $tid . ')') ?>
+                                            <option value="<?= escape((string) $tid) ?>"<?= isset($targetTemplatesByName[$tname]) && $targetTemplatesByName[$tname] === $tid ? ' selected' : '' ?>>
+                                                <?= escape($targetName . ' (' . $tid . ')') ?>
                                             </option>
                                         <?php endforeach; ?>
                                         <option value="skip"<?= isset($targetTemplatesByName[$tname]) ? '' : ' selected' ?>>— ignorieren —</option>
@@ -858,26 +869,26 @@ ob_start();
         <div class="panel panel-danger">
             <header class="panel-heading"><h1 class="panel-title"><i class="rex-icon fa-exclamation-triangle"></i> Vorhandene Daten werden ersetzt</h1></header>
             <div class="panel-body">
-                <ul style="margin: 0 0 12px; padding-left: 18px;">
+                <ul class="jsonld-x43">
                     <li>Für jeden importierten Config-Eintrag wird der <strong>bestehende</strong> Wert der Zielinstallation überschrieben (Organization-, WebSite-, Person-, LocalBusiness-Schema, Grundeinstellungen, llms.txt – je nach Auswahl und Zuordnung).</li>
                     <li>Bei „LocalBusiness-Standorte“ wird jede Ziel-Sprache/-Domain, die aus der Datei Standorte erhält, mit der Datei abgeglichen: gleichnamige Standorte werden <strong>überschrieben</strong> (ID bleibt erhalten), fehlende <strong>neu angelegt</strong>, in der Datei nicht mehr enthaltene <strong>gelöscht</strong>.</li>
                     <li>Nicht zuzuordnende Domains/Sprachen/Templates werden übersprungen – die zugehörigen Zieldaten bleiben dann unverändert.</li>
                 </ul>
-                <div class="checkbox" style="margin: 0;">
+                <div class="jsonld-x44 checkbox">
                     <label><input type="checkbox" name="import_confirm" id="import_confirm" value="1"> <strong>Ich habe verstanden, dass die oben genannten vorhandenen Daten ersetzt werden.</strong></label>
                 </div>
             </div>
         </div>
 
-        <div class="rex-form-panel-footer" style="padding: 12px; background: rgba(0,0,0,.28); border-top: 1px solid rgba(255,255,255,.08); display: flex; justify-content: flex-end; align-items: center;">
+        <div class="jsonld-x22 rex-form-panel-footer">
             <button type="submit" class="btn btn-danger" id="import_apply_btn" disabled
-                    onclick="return confirm('Import jetzt ausführen? Vorhandene Daten in den gewählten Bereichen werden ersetzt.');">
+                    data-jsonld-confirm="Import jetzt ausführen? Vorhandene Daten in den gewählten Bereichen werden ersetzt.">
                 Import ausführen
             </button>
         </div>
     </form>
 
-    <script>
+    <?= Ui::scriptTag() ?>
     (function () {
         var cb = document.getElementById('import_confirm');
         var btn = document.getElementById('import_apply_btn');
@@ -891,7 +902,4 @@ ob_start();
 <?php
 $content = ob_get_clean();
 
-$fragment = new rex_fragment();
-$fragment->setVar('title', 'Export / Import', false);
-$fragment->setVar('body', $content, false);
-echo $fragment->parse('core/page/section.php');
+echo Ui::section('Export / Import', $content);

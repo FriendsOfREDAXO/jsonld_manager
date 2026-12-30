@@ -1,4 +1,14 @@
 <?php
+
+use Redaxo\Core\Form\Widget\MediaInput;
+use Redaxo\Core\Http\Response;
+use FriendsOfRedaxo\JsonLdManager\Ui;
+use Redaxo\Core\Addon\Addon;
+use Redaxo\Core\Filesystem\Url;
+use Redaxo\Core\Http\Request;
+use Redaxo\Core\MediaPool\Media;
+use Redaxo\Core\Security\CsrfToken;
+use Redaxo\Core\View\Message;
 /**
  * JSON-LD Manager - Person Schema
  */
@@ -19,11 +29,11 @@ function jsonld_manager_parse_list_input(string $input): array
     return array_values(array_unique($parts));
 }
 
-$personAction = rex_post('person_action', 'string', '');
-$addon = rex_addon::get('jsonld_manager');
+$personAction = Request::post('person_action', 'string', '');
+$addon = Addon::require('jsonld_manager');
 $activeClangId = LanguageConfig::getActiveClangId();
 $activeDomainId = DomainConfig::getActiveDomainId();
-$csrfToken = rex_csrf_token::factory('jsonld_manager_global_person');
+$csrfToken = CsrfToken::factory('jsonld_manager_global_person');
 $csrfTokenField = $csrfToken->getHiddenField();
 
 // Website-URL basierend auf aktiver Domain ermitteln
@@ -39,26 +49,26 @@ function getWebsiteUrlForDomain(?int $domainId = null): string {
             return rtrim($domain, '/');
         }
     }
-    return rex::getServer();
+    return Url::absoluteBase();
 }
 
 if ($personAction === 'save') {
     if (!$csrfToken->isValid()) {
-        echo rex_view::error('Sicherheitsprüfung fehlgeschlagen (CSRF). Bitte Seite neu laden.');
+        echo Message::error('Sicherheitsprüfung fehlgeschlagen (CSRF). Bitte Seite neu laden.');
     } else {
-    $sameAs = jsonld_manager_parse_list_input(rex_post('person_same_as', 'string', ''));
+    $sameAs = jsonld_manager_parse_list_input(Request::post('person_same_as', 'string', ''));
 
-    $customRaw = rex_post('person_custom_jsonld_raw', 'string', '');
+    $customRaw = Request::post('person_custom_jsonld_raw', 'string', '');
     $customParse = CustomJsonLdHelper::parseCustomObject($customRaw);
 
     if (!empty($customParse['errors'])) {
-        echo rex_view::error(implode(' ', $customParse['errors']));
+        echo Message::error(implode(' ', $customParse['errors']));
     } else {
     $config = [
-        'name' => rex_post('person_name', 'string', ''),
-        'jobTitle' => rex_post('person_job_title', 'string', ''),
-        'url' => rex_post('person_url', 'string', ''),
-        'image' => rex_post('person_image', 'string', ''),
+        'name' => Request::post('person_name', 'string', ''),
+        'jobTitle' => Request::post('person_job_title', 'string', ''),
+        'url' => Request::post('person_url', 'string', ''),
+        'image' => Request::post('person_image', 'string', ''),
         'sameAs' => $sameAs,
         'custom_jsonld_raw' => $customParse['raw'],
         'custom_jsonld' => $customParse['data'],
@@ -72,9 +82,9 @@ if ($personAction === 'save') {
         LanguageConfig::setLocalizedConfig($addon, 'person_schema', $activeClangId, $config);
     }
 
-    echo rex_view::success('Person Schema wurde gespeichert.');
+    echo Message::success('Person Schema wurde gespeichert.');
     if (!empty($customParse['warnings'])) {
-        echo rex_view::warning(implode('<br>', array_map('htmlspecialchars', $customParse['warnings'])));
+        echo Message::warning(implode('<br>', array_map('htmlspecialchars', $customParse['warnings'])));
     }
     }
     }
@@ -97,7 +107,7 @@ ob_start();
 
 echo LanguageConfig::renderClangTabs($activeClangId);
 
-echo '<style>
+echo '<style nonce="' . Response::getNonce() . '">
 .jsonld-preview-col {
     position: relative;
 }
@@ -127,7 +137,7 @@ echo '<style>
 }
 </style>';
 
-echo '<script>
+echo '' . Ui::scriptTag() . '
 const personMediaBaseUrl = ' . json_encode($mediaBaseUrl, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . ';
 
 function personImageToUrl(file) {
@@ -338,17 +348,18 @@ echo '      <div class="panel panel-primary">';
 echo '        <header class="panel-heading"><h1 class="panel-title">Portrait/Bild</h1></header>';
 echo '        <div class="panel-body">';
 
-$personImageWidget = rex_var_media::getWidget(
-    3101,
+$personImageWidget = (string) new MediaInput(
     'person_image',
-    (string) ($personConfig['image'] ?? ''),
-    ['types' => 'jpg,jpeg,png,gif,webp,avif', 'preview' => true]
-);
+    'person_image',
+    ((string) ($personConfig['image'] ?? '')) ?: null,
+    types: ['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif'],
+    preview: true,
+)->render();
 
 echo '          <div class="form-group">';
 echo '            <label for="person_image">Portrait:</label>';
 echo            $personImageWidget;
-echo '            <small class="help-block" style="color: #999;">Ausgabe in JSON-LD als <code>image</code> (absolute URL). Empfehlung: Quadrat oder Hochformat, mindestens 400×400.</small>';
+echo '            <small class="jsonld-x26 help-block">Ausgabe in JSON-LD als <code>image</code> (absolute URL). Empfehlung: Quadrat oder Hochformat, mindestens 400×400.</small>';
 echo '          </div>';
 
 echo '        </div>';
@@ -361,7 +372,7 @@ echo '        <div class="panel-body">';
 echo '          <div class="form-group">';
 echo '            <label for="person_same_as">Profile/Links:</label>';
 echo '            <textarea name="person_same_as" id="person_same_as" class="form-control" rows="4" placeholder="https://www.instagram.com/...&#10;https://www.wikidata.org/wiki/...">' . htmlspecialchars(implode("\n", (array) ($personConfig['sameAs'] ?? []))) . '</textarea>';
-echo '            <small class="help-block" style="color: #999;">Eine URL pro Zeile oder kommagetrennt (z. B. Social-Media, Wikidata).</small>';
+echo '            <small class="jsonld-x26 help-block">Eine URL pro Zeile oder kommagetrennt (z. B. Social-Media, Wikidata).</small>';
 echo '          </div>';
 
 echo '        </div>';
@@ -373,7 +384,7 @@ echo '        <div class="panel-body">';
 echo '          <div class="form-group">';
 echo '            <label for="person_custom_jsonld_raw">Zusätzliche JSON-LD Felder (JSON-Objekt):</label>';
 echo '            <textarea name="person_custom_jsonld_raw" id="person_custom_jsonld_raw" class="form-control" rows="10" placeholder="{&#10;  &quot;knowsAbout&quot;: [&quot;Malerei&quot;, &quot;zeitgenössische Kunst&quot;],&#10;  &quot;alumniOf&quot;: {&#10;    &quot;@type&quot;: &quot;EducationalOrganization&quot;,&#10;    &quot;name&quot;: &quot;Akademie der bildenden Künste Wien&quot;&#10;  }&#10;}">' . htmlspecialchars((string) ($personConfig['custom_jsonld_raw'] ?? '')) . '</textarea>';
-echo '            <small id="person_custom_jsonld_help" class="help-block" style="color: #999;">Optionales JSON-Objekt mit Zusatzfeldern (z. B. knowsAbout, alumniOf, memberOf, award, nationality). @context, @type und @id werden ignoriert.</small>';
+echo '            <small id="person_custom_jsonld_help" class="jsonld-x26 help-block">Optionales JSON-Objekt mit Zusatzfeldern (z. B. knowsAbout, alumniOf, memberOf, award, nationality). @context, @type und @id werden ignoriert.</small>';
 echo '          </div>';
 echo '        </div>';
 echo '      </div>';
@@ -387,7 +398,7 @@ echo '    </div>';
 echo '  </div>';
 echo '</div>';
 
-echo '<style>';
+echo '<style nonce="' . Response::getNonce() . '">';
 echo '#jsonld-manager .rex-form-panel-footer {';
 echo '    padding: 12px !important;';
 echo '    background: rgba(0, 0, 0, .28) !important;';
@@ -420,7 +431,4 @@ echo '</div>';
 
 $content = ob_get_clean();
 
-$fragment = new rex_fragment();
-$fragment->setVar('title', 'Person Schema', false);
-$fragment->setVar('body', $content, false);
-echo $fragment->parse('core/page/section.php');
+echo Ui::section('Person Schema', $content);

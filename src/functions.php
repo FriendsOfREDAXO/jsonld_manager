@@ -1,4 +1,11 @@
 <?php
+
+use Redaxo\Core\Addon\Addon;
+use Redaxo\Core\Config;
+use Redaxo\Core\Content\Article;
+use Redaxo\Core\Core;
+use Redaxo\Core\Language\Language;
+use Redaxo\Core\Security\BackendLogin;
     use FriendsOfRedaxo\JsonLdManager\JsonLdGenerator;
     use FriendsOfRedaxo\JsonLdManager\DomainConfig;
     use FriendsOfRedaxo\JsonLdManager\LlmsTxt;
@@ -80,7 +87,7 @@ if (!function_exists('jsonld_render')) {
              */
             function jsonld_is_backend_user_logged_in(): bool
             {
-                return class_exists('rex_backend_login') && rex_backend_login::hasSession();
+                return BackendLogin::hasSession();
             }
         }
 
@@ -96,7 +103,7 @@ if (!function_exists('jsonld_render')) {
                 return false;
             }
 
-            $addon = rex_addon::get('jsonld_manager');
+            $addon = Addon::require('jsonld_manager');
 
             // Domain-spezifische Konfiguration prüfen (wenn Multi-Domain)
             if (class_exists('\FriendsOfRedaxo\JsonLdManager\DomainConfig')) {
@@ -126,12 +133,12 @@ if (!function_exists('jsonld_render')) {
          * Prüft, ob für das aktuelle Template JSON-LD ausgegeben werden darf.
          * Ohne Template-Auswahl in den Einstellungen wird nichts ausgegeben.
          *
-         * @param rex_article $article
+         * @param Article $article
          * @return bool
          */
-        function jsonld_is_template_output_allowed(rex_article $article): bool
+        function jsonld_is_template_output_allowed(Article $article): bool
         {
-            $addon = rex_addon::get('jsonld_manager');
+            $addon = Addon::require('jsonld_manager');
             $activeDomainId = 1;
 
             if (class_exists('\FriendsOfRedaxo\JsonLdManager\DomainConfig')) {
@@ -143,23 +150,18 @@ if (!function_exists('jsonld_render')) {
                 $configKey = 'global_settings';
             }
 
-            $globalConfig = (array) rex_config::get('jsonld_manager', $configKey, []);
+            $globalConfig = (array) Config::get('jsonld_manager', $configKey, []);
             if (empty($globalConfig) && class_exists('\FriendsOfRedaxo\JsonLdManager\DomainConfig') && DomainConfig::isMultiDomain()) {
-                $globalConfig = (array) rex_config::get('jsonld_manager', 'global_settings', []);
+                $globalConfig = (array) Config::get('jsonld_manager', 'global_settings', []);
             }
 
             $settings = (array) ($globalConfig['settings'] ?? []);
             $templates = (array) ($globalConfig['templates'] ?? []);
             $autoOutput = (bool) ($settings['auto_output'] ?? true);
-            $enabledIds = array_values(array_filter(array_map('intval', (array) ($templates['enabled_ids'] ?? [])), static function (int $id): bool {
-                return $id > 0;
-            }));
+            // REDAXO 6 identifies templates by a string key instead of a numeric id
+            $enabledKeys = array_filter((array) ($templates['enabled_keys'] ?? []), is_string(...));
 
-            if (!$autoOutput || empty($enabledIds)) {
-                return false;
-            }
-
-            return in_array((int) $article->getTemplateId(), $enabledIds, true);
+            return $autoOutput && null !== $article->templateKey && in_array($article->templateKey, $enabledKeys, true);
         }
     }
 
@@ -173,7 +175,7 @@ if (!function_exists('jsonld_render')) {
             function jsonld_get_llms_txt_debug_entry(): ?array
             {
                 $domainId = DomainConfig::getCurrentFrontendDomainId();
-                $clangId = (int) rex_clang::getCurrentId();
+                $clangId = (int) Language::getCurrentId();
                 $content = $domainId !== null ? LlmsTxt::getContent($domainId, $clangId) : '';
 
                 if (trim($content) === '') {
@@ -316,19 +318,19 @@ if (!function_exists('jsonld_render')) {
     function jsonld_render(?string $schemaType = null, array $additionalData = []): string
     {
         try {
-            $article = rex_article::getCurrent();
+            $article = Article::getCurrent();
             if (!$article) {
                 return '';
             }
 
             return JsonLdGenerator::renderArticleScript(
-                (int) $article->getId(),
+                (int) $article->id,
                 null,
                 jsonld_is_debug_enabled(),
-                (int) $article->getClangId()
+                (int) $article->languageId
             );
         } catch (Exception $e) {
-            if (rex::isDebugMode()) {
+            if (Core::isDevMode()) {
                 return '<!-- JSON-LD Error: ' . htmlspecialchars($e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine()) . ' -->';
             }
         }
@@ -366,7 +368,7 @@ if (!function_exists('jsonld_render_faq')) {
 
             return \FriendsOfRedaxo\JsonLdManager\DynamicContent::renderScript($schema, ['source_table' => $tableName]);
         } catch (Throwable $e) {
-            if (rex::isDebugMode()) {
+            if (Core::isDevMode()) {
                 return '<!-- JSON-LD Error: ' . htmlspecialchars($e->getMessage(), ENT_QUOTES) . ' -->' . "\n";
             }
         }
@@ -397,7 +399,7 @@ if (!function_exists('jsonld_render_item_list')) {
 
             return \FriendsOfRedaxo\JsonLdManager\DynamicContent::renderScript($schema, ['source_table' => $tableName]);
         } catch (Throwable $e) {
-            if (rex::isDebugMode()) {
+            if (Core::isDevMode()) {
                 return '<!-- JSON-LD Error: ' . htmlspecialchars($e->getMessage(), ENT_QUOTES) . ' -->' . "\n";
             }
         }

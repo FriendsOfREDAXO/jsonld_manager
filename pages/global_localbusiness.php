@@ -1,4 +1,15 @@
 <?php
+
+use Redaxo\Core\Form\Widget\MediaListInput;
+use FriendsOfRedaxo\JsonLdManager\Ui;
+use Redaxo\Core\Config;
+use Redaxo\Core\Core;
+use Redaxo\Core\Database\Sql;
+use Redaxo\Core\Filesystem\Url;
+use Redaxo\Core\Http\Request;
+use Redaxo\Core\Http\Response;
+use Redaxo\Core\Security\CsrfToken;
+use Redaxo\Core\View\Message;
 /**
  * JSON-LD Manager - LocalBusiness Schema (Multi-Branch Support)
  */
@@ -6,12 +17,12 @@ use FriendsOfRedaxo\JsonLdManager\LanguageConfig;
 use FriendsOfRedaxo\JsonLdManager\DomainConfig;
 use FriendsOfRedaxo\JsonLdManager\CustomJsonLdHelper;
 
-$func = rex_request('func', 'string', '');
-$lbAction = rex_post('lb_action', 'string', '');
-$branchId = rex_request('branch_id', 'int', 0);
+$func = Request::request('func', 'string', '');
+$lbAction = Request::post('lb_action', 'string', '');
+$branchId = Request::request('branch_id', 'int', 0);
 $activeClangId = LanguageConfig::getActiveClangId();
 $activeDomainId = DomainConfig::getActiveDomainId();
-$csrfToken = rex_csrf_token::factory('jsonld_manager_global_localbusiness');
+$csrfToken = CsrfToken::factory('jsonld_manager_global_localbusiness');
 $csrfTokenField = $csrfToken->getHiddenField();
 
 // Website-URL basierend auf aktiver Domain ermitteln
@@ -29,7 +40,7 @@ function getWebsiteUrlForDomain(?int $domainId = null): string {
             return rtrim($domain, '/');
         }
     }
-    return rex::getServer();
+    return Url::absoluteBase();
 }
 
 $selectedBranch = null;
@@ -38,12 +49,12 @@ $message = '';
 // Neue Branch-Actions
 if ($lbAction === 'create_branch') {
     if (!$csrfToken->isValid()) {
-        $message .= rex_view::error('Sicherheitsprüfung fehlgeschlagen (CSRF). Bitte Seite neu laden.');
+        $message .= Message::error('Sicherheitsprüfung fehlgeschlagen (CSRF). Bitte Seite neu laden.');
     } else {
-    $branchName = trim(rex_post('branch_name', 'string', ''));
+    $branchName = trim(Request::post('branch_name', 'string', ''));
     if (!empty($branchName)) {
-        $sql = rex_sql::factory();
-        $sql->setTable(rex::getTable('jsonld_localbusiness_branches'));
+        $sql = Sql::factory();
+        $sql->setTable(Core::TABLE_PREFIX . 'jsonld_localbusiness_branches');
         $branchValues = [
             'branch_name' => $branchName,
             'clang_id' => $activeClangId,
@@ -55,8 +66,8 @@ if ($lbAction === 'create_branch') {
         ];
         
         // Nur domain_id setzen wenn Spalte existiert
-        $checkDomainColumn = rex_sql::factory();
-        $checkDomainColumn->setQuery('SHOW COLUMNS FROM ' . rex::getTable('jsonld_localbusiness_branches') . ' LIKE "domain_id"');
+        $checkDomainColumn = Sql::factory();
+        $checkDomainColumn->setQuery('SHOW COLUMNS FROM ' . Core::TABLE_PREFIX . 'jsonld_localbusiness_branches' . ' LIKE "domain_id"');
         if ($checkDomainColumn->getRows() > 0 && DomainConfig::isMultiDomain()) {
             $branchValues['domain_id'] = $activeDomainId;
         }
@@ -67,14 +78,14 @@ if ($lbAction === 'create_branch') {
         // Direkt auf den neuen Standort umleiten. Ohne branch_id in der URL würde
         // ein Reload sonst auf den Hauptstandort zurückspringen und die Eingaben
         // im Formular wirkten dadurch "verloren".
-        rex_response::sendRedirect(rex_url::currentBackendPage(['branch_id' => $branchId, 'lb_created' => 1], false));
+        Response::sendRedirect(Url::currentBackendPage(['branch_id' => $branchId, 'lb_created' => 1], false));
     }
     }
 } elseif ($lbAction === 'delete_branch' && $branchId > 0) {
     if (!$csrfToken->isValid()) {
-        $message .= rex_view::error('Sicherheitsprüfung fehlgeschlagen (CSRF). Bitte Seite neu laden.');
+        $message .= Message::error('Sicherheitsprüfung fehlgeschlagen (CSRF). Bitte Seite neu laden.');
     } else {
-    $sql = rex_sql::factory();
+    $sql = Sql::factory();
     $whereClause = DomainConfig::isMultiDomain() 
         ? 'WHERE id = ? AND clang_id = ? AND domain_id = ?'
         : 'WHERE id = ? AND clang_id = ?';
@@ -82,13 +93,13 @@ if ($lbAction === 'create_branch') {
         ? [$branchId, $activeClangId, $activeDomainId]
         : [$branchId, $activeClangId];
     
-    $sql->setQuery('SELECT branch_name, is_main_branch FROM ' . rex::getTable('jsonld_localbusiness_branches') . ' ' . $whereClause, $params);
+    $sql->setQuery('SELECT branch_name, is_main_branch FROM ' . Core::TABLE_PREFIX . 'jsonld_localbusiness_branches' . ' ' . $whereClause, $params);
     if ($sql->getRows() > 0) {
         if ($sql->getValue('is_main_branch')) {
-            $message .= rex_view::error('Der Hauptstandort kann nicht gelöscht werden. Setzen Sie zuerst einen anderen Standort als Hauptstandort.');
+            $message .= Message::error('Der Hauptstandort kann nicht gelöscht werden. Setzen Sie zuerst einen anderen Standort als Hauptstandort.');
         } else {
             $branchName = $sql->getValue('branch_name');
-            $deleteSql = rex_sql::factory();
+            $deleteSql = Sql::factory();
             $whereClause = DomainConfig::isMultiDomain() 
                 ? 'WHERE id = ? AND clang_id = ? AND domain_id = ?'
                 : 'WHERE id = ? AND clang_id = ?';
@@ -96,50 +107,50 @@ if ($lbAction === 'create_branch') {
                 ? [$branchId, $activeClangId, $activeDomainId]
                 : [$branchId, $activeClangId];
             
-            $deleteSql->setQuery('DELETE FROM ' . rex::getTable('jsonld_localbusiness_branches') . ' ' . $whereClause, $params);
-            $message .= rex_view::success('Standort "' . htmlspecialchars((string) $branchName) . '" wurde gelöscht.');
+            $deleteSql->setQuery('DELETE FROM ' . Core::TABLE_PREFIX . 'jsonld_localbusiness_branches' . ' ' . $whereClause, $params);
+            $message .= Message::success('Standort "' . htmlspecialchars((string) $branchName) . '" wurde gelöscht.');
             $branchId = 0;
         }
     }
     }
 } elseif ($lbAction === 'set_main_branch' && $branchId > 0) {
     if (!$csrfToken->isValid()) {
-        $message .= rex_view::error('Sicherheitsprüfung fehlgeschlagen (CSRF). Bitte Seite neu laden.');
+        $message .= Message::error('Sicherheitsprüfung fehlgeschlagen (CSRF). Bitte Seite neu laden.');
     } else {
-    $sql = rex_sql::factory();
+    $sql = Sql::factory();
 
-    $checkDomainColumnSetMain = rex_sql::factory();
-    $checkDomainColumnSetMain->setQuery('SHOW COLUMNS FROM ' . rex::getTable('jsonld_localbusiness_branches') . ' LIKE "domain_id"');
+    $checkDomainColumnSetMain = Sql::factory();
+    $checkDomainColumnSetMain->setQuery('SHOW COLUMNS FROM ' . Core::TABLE_PREFIX . 'jsonld_localbusiness_branches' . ' LIKE "domain_id"');
     $hasDomainColumnSetMain = $checkDomainColumnSetMain->getRows() > 0;
 
     if ($hasDomainColumnSetMain && DomainConfig::isMultiDomain()) {
         // Alle als Nicht-Hauptstandort setzen (nur aktive Domain)
-        $sql->setQuery('UPDATE ' . rex::getTable('jsonld_localbusiness_branches') . ' SET is_main_branch = 0 WHERE clang_id = ? AND (domain_id = ? OR domain_id IS NULL)', [$activeClangId, $activeDomainId]);
+        $sql->setQuery('UPDATE ' . Core::TABLE_PREFIX . 'jsonld_localbusiness_branches' . ' SET is_main_branch = 0 WHERE clang_id = ? AND (domain_id = ? OR domain_id IS NULL)', [$activeClangId, $activeDomainId]);
         // Gewählte als Hauptstandort setzen (nur aktive Domain)
-        $sql->setQuery('UPDATE ' . rex::getTable('jsonld_localbusiness_branches') . ' SET is_main_branch = 1 WHERE id = ? AND clang_id = ? AND (domain_id = ? OR domain_id IS NULL)', [$branchId, $activeClangId, $activeDomainId]);
+        $sql->setQuery('UPDATE ' . Core::TABLE_PREFIX . 'jsonld_localbusiness_branches' . ' SET is_main_branch = 1 WHERE id = ? AND clang_id = ? AND (domain_id = ? OR domain_id IS NULL)', [$branchId, $activeClangId, $activeDomainId]);
     } else {
         // Alle als Nicht-Hauptstandort setzen
-        $sql->setQuery('UPDATE ' . rex::getTable('jsonld_localbusiness_branches') . ' SET is_main_branch = 0 WHERE clang_id = ?', [$activeClangId]);
+        $sql->setQuery('UPDATE ' . Core::TABLE_PREFIX . 'jsonld_localbusiness_branches' . ' SET is_main_branch = 0 WHERE clang_id = ?', [$activeClangId]);
         // Gewählte als Hauptstandort setzen
-        $sql->setQuery('UPDATE ' . rex::getTable('jsonld_localbusiness_branches') . ' SET is_main_branch = 1 WHERE id = ? AND clang_id = ?', [$branchId, $activeClangId]);
+        $sql->setQuery('UPDATE ' . Core::TABLE_PREFIX . 'jsonld_localbusiness_branches' . ' SET is_main_branch = 1 WHERE id = ? AND clang_id = ?', [$branchId, $activeClangId]);
     }
 
-    $message .= rex_view::success('Hauptstandort wurde aktualisiert.');
+    $message .= Message::success('Hauptstandort wurde aktualisiert.');
     }
 }
 
 // Migration: Bestehende LocalBusiness Config in ersten Standort übertragen
 function migrateExistingLocalBusinessToFirstBranch(int $activeClangId): bool {
-    $existingConfig = rex_config::get('jsonld_manager', 'localbusiness_schema', []);
+    $existingConfig = Config::get('jsonld_manager', 'localbusiness_schema', []);
     if (!is_array($existingConfig)) {
         return false;
     }
     if (!empty($existingConfig['name'])) {
-        $sql = rex_sql::factory();
-        $sql->setQuery('SELECT COUNT(*) as count FROM ' . rex::getTable('jsonld_localbusiness_branches') . ' WHERE clang_id = ?', [$activeClangId]);
+        $sql = Sql::factory();
+        $sql->setQuery('SELECT COUNT(*) as count FROM ' . Core::TABLE_PREFIX . 'jsonld_localbusiness_branches' . ' WHERE clang_id = ?', [$activeClangId]);
         if ($sql->getValue('count') == 0) {
             // Ersten Standort mit bestehenden Daten anlegen
-            $sql->setTable(rex::getTable('jsonld_localbusiness_branches'));
+            $sql->setTable(Core::TABLE_PREFIX . 'jsonld_localbusiness_branches');
             $sql->setValues([
                 'branch_name' => 'Hauptstandort ' . ($existingConfig['streetAddress'] ?: $existingConfig['name']),
                 'clang_id' => $activeClangId,
@@ -233,197 +244,6 @@ function jsonld_manager_normalize_opening_hours(array $rows): array
 }
 
 /**
- * Öffnungszeiten direkt aus be_table-POST-Feldern extrahieren.
- *
- * Erwartete Feldnamen-Muster:
- * - day_of_week{row}{col}
- * - opens{row}{col}
- * - closes{row}{col}
- *
- * @param array<string, mixed> $postData
- * @return array<int, array{day_of_week: string, opens: string, closes: string}>
- */
-function jsonld_manager_extract_opening_hours_rows_from_post(array $postData): array
-{
-    $flat = [];
-
-    $walker = static function ($value, $key) use (&$flat): void {
-        if (is_scalar($value) || $value === null) {
-            $flat[(string) $key] = (string) $value;
-        }
-    };
-    array_walk_recursive($postData, $walker);
-
-    $rows = [];
-    foreach ($flat as $key => $value) {
-        if (preg_match('/^(day_of_week|opens|closes)(\d+)(?:[0-2])?$/', $key, $m)) {
-            $field = $m[1];
-            $rowIndex = (int) $m[2];
-        } elseif (preg_match('/^(day_of_week|opens|closes).*?(\d+)$/', $key, $m)) {
-            $field = $m[1];
-            $rowIndex = (int) $m[2];
-        } else {
-            continue;
-        }
-
-        if (!isset($rows[$rowIndex])) {
-            $rows[$rowIndex] = [
-                'day_of_week' => '',
-                'opens' => '',
-                'closes' => '',
-            ];
-        }
-
-        $rows[$rowIndex][$field] = trim($value);
-    }
-
-    ksort($rows);
-    return array_values($rows);
-}
-
-/**
- * Öffnungszeiten direkt aus der YForm-POST-Struktur extrahieren.
- *
- * Erwartet Daten unter:
- * $_POST['FORM']['jsonld_lb_opening_hours'][<fieldId>][<rowIndex>][<colIndex>]
- *
- * @param array<string, mixed> $postData
- * @return array<int, array{day_of_week: string, opens: string, closes: string}>
- */
-function jsonld_manager_extract_opening_hours_rows_from_yform_post(array $postData): array
-{
-    $root = $postData['FORM']['jsonld_lb_opening_hours'] ?? null;
-    if (!is_array($root)) {
-        return [];
-    }
-
-    foreach ($root as $candidate) {
-        if (!is_array($candidate)) {
-            continue;
-        }
-
-        $rows = [];
-        foreach ($candidate as $row) {
-            if (!is_array($row)) {
-                continue;
-            }
-
-            $parsed = [
-                'day_of_week' => '',
-                'opens' => '',
-                'closes' => '',
-            ];
-
-            foreach ($row as $k => $v) {
-                if (!is_scalar($v) && $v !== null) {
-                    continue;
-                }
-                $key = (string) $k;
-                $value = trim((string) $v);
-                if (str_contains($key, 'day_of_week')) {
-                    $parsed['day_of_week'] = $value;
-                } elseif (str_contains($key, 'opens')) {
-                    $parsed['opens'] = $value;
-                } elseif (str_contains($key, 'closes')) {
-                    $parsed['closes'] = $value;
-                }
-            }
-
-            if ($parsed['day_of_week'] === '' && $parsed['opens'] === '' && $parsed['closes'] === '') {
-                $values = array_values($row);
-                $parsed = [
-                    'day_of_week' => trim((string) ($values[0] ?? '')),
-                    'opens' => trim((string) ($values[1] ?? '')),
-                    'closes' => trim((string) ($values[2] ?? '')),
-                ];
-            }
-
-            if ($parsed['day_of_week'] !== '' || $parsed['opens'] !== '' || $parsed['closes'] !== '') {
-                $rows[] = $parsed;
-            }
-        }
-
-        if (count($rows) > 0) {
-            return $rows;
-        }
-    }
-
-    return [];
-}
-
-/**
- * Fallback: rekursiv mögliche Öffnungszeiten-Zeilen aus beliebiger FORM-Struktur extrahieren.
- *
- * @param array<string, mixed> $postData
- * @return array<int, array{day_of_week: string, opens: string, closes: string}>
- */
-function jsonld_manager_extract_opening_hours_rows_from_form_deep(array $postData): array
-{
-    $rows = [];
-
-    $addRow = static function (array $row) use (&$rows): void {
-        $candidate = [
-            'day_of_week' => trim((string) ($row['day_of_week'] ?? '')),
-            'opens' => trim((string) ($row['opens'] ?? '')),
-            'closes' => trim((string) ($row['closes'] ?? '')),
-        ];
-
-        if ($candidate['day_of_week'] === '' && $candidate['opens'] === '' && $candidate['closes'] === '') {
-            return;
-        }
-
-        $rows[] = $candidate;
-    };
-
-    $walker = null;
-    $walker = static function ($node) use (&$walker, $addRow): void {
-        if (!is_array($node)) {
-            return;
-        }
-
-        // Fall 1: Assoziative Struktur mit direkten Keys
-        if (array_key_exists('day_of_week', $node) || array_key_exists('opens', $node) || array_key_exists('closes', $node)) {
-            $addRow($node);
-        }
-
-        // Fall 2: Numerische Struktur wie [0 => day, 1 => opens, 2 => closes]
-        $values = array_values($node);
-        if (count($values) >= 3 && !is_array($values[0]) && !is_array($values[1]) && !is_array($values[2])) {
-            $addRow([
-                'day_of_week' => (string) $values[0],
-                'opens' => (string) $values[1],
-                'closes' => (string) $values[2],
-            ]);
-        }
-
-        foreach ($node as $child) {
-            if (is_array($child)) {
-                $walker($child);
-            }
-        }
-    };
-
-    if (isset($postData['FORM']) && is_array($postData['FORM'])) {
-        $walker($postData['FORM']);
-    } else {
-        $walker($postData);
-    }
-
-    // Duplikate entfernen
-    $unique = [];
-    foreach ($rows as $row) {
-        $encodedRow = json_encode($row, JSON_UNESCAPED_UNICODE);
-        if (!is_string($encodedRow)) {
-            continue;
-        }
-        $key = md5($encodedRow);
-        $unique[$key] = $row;
-    }
-
-    return array_values($unique);
-}
-
-/**
  * Komma- und/oder zeilengetrennte Eingabe in eindeutiges Array umwandeln.
  *
  * @param string $input
@@ -436,46 +256,15 @@ function jsonld_manager_parse_list_input(string $input): array
     return array_values(array_unique($parts));
 }
 
-/**
- * be_table-Konfiguration für Öffnungszeiten erzeugen.
- *
- * @param array<int, array{day_of_week: string, opens: string, closes: string}> $rows
- * @param bool $withFixdata
- * @return rex_yform
- */
-function jsonld_manager_create_opening_hours_yform(array $rows, bool $withFixdata = true): rex_yform
-{
-    $yform = new rex_yform();
-    $yform->setObjectparams('form_name', 'jsonld_lb_opening_hours');
-    $yform->setObjectparams('form_action', rex_url::currentBackendPage());
-    $yform->setObjectparams('submit_btn_show', false);
-    $yform->setObjectparams('form_showformafterupdate', 1);
-
-    if ($withFixdata) {
-        $yform->setObjectparams('fixdata', [
-            'opening_hours_spec' => json_encode($rows, JSON_UNESCAPED_UNICODE),
-        ]);
-    }
-
-    $yform->setValueField('be_table', [
-        'opening_hours_spec',
-        'Öffnungszeiten',
-        'text|day_of_week|Wochentag(e) ​(EN, kommasepariert oder einzeln),text|opens|Öffnet (HH:MM),text|closes|Schließt (HH:MM)',
-        'Beispiele Wochentage: Monday, Tuesday, Wednesday, Thursday, Friday, Saturday, Sunday. Beispiel Eingabe: Monday,Tuesday | Öffnet: 11:30 | Schließt: 22:00 (Format HH:MM).',
-    ]);
-
-    return $yform;
-}
-
 // === SPEICHERN (Branch-spezifisch) ===
 if ($lbAction === 'save' && $branchId <= 0) {
-    $message .= rex_view::error('Bitte legen Sie zuerst einen Standort an oder wählen Sie einen Standort aus, bevor Sie speichern.');
+    $message .= Message::error('Bitte legen Sie zuerst einen Standort an oder wählen Sie einen Standort aus, bevor Sie speichern.');
 } elseif ($lbAction === 'save' && $branchId > 0) {
     if (!$csrfToken->isValid()) {
-        $message .= rex_view::error('Sicherheitsprüfung fehlgeschlagen (CSRF). Bitte Seite neu laden.');
+        $message .= Message::error('Sicherheitsprüfung fehlgeschlagen (CSRF). Bitte Seite neu laden.');
     } else {
     // Branch-spezifisches Speichern
-    $coordinates = rex_post('lb_coordinates_sync', 'string', rex_post('lb_coordinates', 'string', ''));
+    $coordinates = Request::post('lb_coordinates_sync', 'string', Request::post('lb_coordinates', 'string', ''));
     $latitude = '';
     $longitude = '';
     
@@ -488,18 +277,18 @@ if ($lbAction === 'save' && $branchId <= 0) {
     }
     
     // Branch-Name aktualisieren falls geändert
-    $branchName = rex_post('branch_name', 'string', '');
+    $branchName = Request::post('branch_name', 'string', '');
     if (!empty($branchName)) {
-        $branchUpdateSql = rex_sql::factory();
-        $branchUpdateSql->setQuery('UPDATE ' . rex::getTable('jsonld_localbusiness_branches') . ' SET branch_name = ?, modified = ? WHERE id = ? AND clang_id = ?', [$branchName, date('Y-m-d H:i:s'), $branchId, $activeClangId]);
+        $branchUpdateSql = Sql::factory();
+        $branchUpdateSql->setQuery('UPDATE ' . Core::TABLE_PREFIX . 'jsonld_localbusiness_branches' . ' SET branch_name = ?, modified = ? WHERE id = ? AND clang_id = ?', [$branchName, date('Y-m-d H:i:s'), $branchId, $activeClangId]);
     }
     
-    $name = rex_post('lb_name', 'string', '');
-    $imagesRaw = rex_post('lb_images', 'string', '');
+    $name = Request::post('lb_name', 'string', '');
+    $imagesRaw = Request::post('lb_images', 'string', '');
     $images = implode(',', array_filter(array_map('trim', explode(',', $imagesRaw))));
-    $knowsLanguage = jsonld_manager_parse_list_input(rex_post('lb_knows_language', 'string', ''));
-    $contactPointAreaServedList = jsonld_manager_parse_list_input(rex_post('lb_contactpoint_area_served', 'string', ''));
-    $contactPointLanguageList = jsonld_manager_parse_list_input(rex_post('lb_contactpoint_language', 'string', ''));
+    $knowsLanguage = jsonld_manager_parse_list_input(Request::post('lb_knows_language', 'string', ''));
+    $contactPointAreaServedList = jsonld_manager_parse_list_input(Request::post('lb_contactpoint_area_served', 'string', ''));
+    $contactPointLanguageList = jsonld_manager_parse_list_input(Request::post('lb_contactpoint_language', 'string', ''));
     $contactPointAreaServed = '';
     $contactPointLanguage = '';
     if (count($contactPointAreaServedList) === 1) {
@@ -514,9 +303,9 @@ if ($lbAction === 'save' && $branchId <= 0) {
         $contactPointLanguage = $contactPointLanguageList;
     }
     $contactPoint = [
-        'telephone' => rex_post('lb_contactpoint_phone', 'string', ''),
-        'email' => rex_post('lb_contactpoint_email', 'string', ''),
-        'contactType' => rex_post('lb_contactpoint_type', 'string', ''),
+        'telephone' => Request::post('lb_contactpoint_phone', 'string', ''),
+        'email' => Request::post('lb_contactpoint_email', 'string', ''),
+        'contactType' => Request::post('lb_contactpoint_type', 'string', ''),
         'availableLanguage' => $contactPointLanguage,
         'areaServed' => $contactPointAreaServed,
     ];
@@ -528,90 +317,32 @@ if ($lbAction === 'save' && $branchId <= 0) {
         return trim($value) !== '';
     });
 
-    $customRaw = rex_post('lb_custom_jsonld_raw', 'string', '');
+    $customRaw = Request::post('lb_custom_jsonld_raw', 'string', '');
     $customParse = CustomJsonLdHelper::parseCustomObject($customRaw);
     if (!empty($customParse['errors'])) {
-        $message .= rex_view::error(implode(' ', $customParse['errors']));
+        $message .= Message::error(implode(' ', $customParse['errors']));
     }
 
-    // Bestehende Konfiguration der Standort laden
-    $branchSql = rex_sql::factory();
-    $branchSql->setQuery('SELECT config FROM ' . rex::getTable('jsonld_localbusiness_branches') . ' WHERE id = ? AND clang_id = ?', [$branchId, $activeClangId]);
-    $configBeforeSave = [];
-    if ($branchSql->getRows() > 0) {
-        $configRaw = $branchSql->getValue('config');
-        $configBeforeSave = is_string($configRaw) ? (json_decode($configRaw, true) ?: []) : [];
-    }
-    
-    $openingHoursSpecBeforeSave = $configBeforeSave['openingHoursSpecification'] ?? [];
-    if (is_string($openingHoursSpecBeforeSave)) {
-        $openingHoursSpecBeforeSave = json_decode($openingHoursSpecBeforeSave, true) ?: [];
-    }
-    if (!is_array($openingHoursSpecBeforeSave)) {
-        $openingHoursSpecBeforeSave = [];
-    }
-    $openingHoursRowsBeforeSave = [];
-    foreach ($openingHoursSpecBeforeSave as $specRow) {
-        $days = $specRow['dayOfWeek'] ?? '';
-        if (is_array($days)) {
-            $days = implode(',', $days);
-        }
-        $openingHoursRowsBeforeSave[] = [
-            'day_of_week' => (string) $days,
-            'opens' => (string) ($specRow['opens'] ?? ''),
-            'closes' => (string) ($specRow['closes'] ?? ''),
-        ];
-    }
+    $openingHoursRows = array_values(array_filter(Request::post('opening_hours', 'array', []), is_array(...)));
 
-    $openingHoursRows = [];
-    $openingHoursJsonFallback = isset($_POST['lb_opening_hours_json']) ? (string) $_POST['lb_opening_hours_json'] : '';
-    if ($openingHoursJsonFallback !== '') {
-        $decodedRows = json_decode($openingHoursJsonFallback, true);
-        if (is_array($decodedRows)) {
-            $openingHoursRows = $decodedRows;
-        }
-    }
-
-    if (count($openingHoursRows) === 0) {
-        $openingHoursRowsFromYformPost = jsonld_manager_extract_opening_hours_rows_from_yform_post($_POST);
-        if (count($openingHoursRowsFromYformPost) > 0) {
-            $openingHoursRows = $openingHoursRowsFromYformPost;
-        } else {
-            $openingHoursRowsFromPost = jsonld_manager_extract_opening_hours_rows_from_post($_POST);
-            if (count($openingHoursRowsFromPost) > 0) {
-                $openingHoursRows = $openingHoursRowsFromPost;
-            } else {
-                $openingHoursRowsFromDeepForm = jsonld_manager_extract_opening_hours_rows_from_form_deep($_POST);
-                if (count($openingHoursRowsFromDeepForm) > 0) {
-                    $openingHoursRows = $openingHoursRowsFromDeepForm;
-                } else {
-                    $openingHoursYformSave = jsonld_manager_create_opening_hours_yform($openingHoursRowsBeforeSave, false);
-                    $openingHoursYformSave->getForm();
-                    $openingHoursJson = (string) ($openingHoursYformSave->objparams['value_pool']['sql']['opening_hours_spec'] ?? '[]');
-                    $openingHoursRows = json_decode($openingHoursJson, true) ?: [];
-                }
-            }
-        }
-    }
-    
     $normalizedOpeningHours = jsonld_manager_normalize_opening_hours((array) $openingHoursRows);
 
     $config = [
         // 'enabled' => $enabled, // Entfernt da Status-Funktion nicht mehr benötigt
         'name' => $name,
-        'businessType' => rex_post('lb_type', 'string', ''),
+        'businessType' => Request::post('lb_type', 'string', ''),
         'images' => $images,
-        'priceRange' => rex_post('lb_price_range', 'string', ''),
-        'telephone' => rex_post('lb_contactpoint_phone', 'string', ''),
-        'slogan' => rex_post('lb_slogan', 'string', ''),
-        'streetAddress' => rex_post('lb_street_address', 'string', ''),
-        'postalCode' => rex_post('lb_postal_code', 'string', ''),
-        'addressLocality' => rex_post('lb_address_locality', 'string', ''),
-        'addressCountry' => rex_post('lb_address_country', 'string', ''),
-        'hasMap' => rex_post('lb_has_map', 'string', ''),
-        'areaServed' => rex_post('lb_area_served', 'string', ''),
-        'paymentAccepted' => rex_post('lb_payment_accepted', 'string', ''),
-        'currenciesAccepted' => rex_post('lb_currencies_accepted', 'string', ''),
+        'priceRange' => Request::post('lb_price_range', 'string', ''),
+        'telephone' => Request::post('lb_contactpoint_phone', 'string', ''),
+        'slogan' => Request::post('lb_slogan', 'string', ''),
+        'streetAddress' => Request::post('lb_street_address', 'string', ''),
+        'postalCode' => Request::post('lb_postal_code', 'string', ''),
+        'addressLocality' => Request::post('lb_address_locality', 'string', ''),
+        'addressCountry' => Request::post('lb_address_country', 'string', ''),
+        'hasMap' => Request::post('lb_has_map', 'string', ''),
+        'areaServed' => Request::post('lb_area_served', 'string', ''),
+        'paymentAccepted' => Request::post('lb_payment_accepted', 'string', ''),
+        'currenciesAccepted' => Request::post('lb_currencies_accepted', 'string', ''),
         'knowsLanguage' => $knowsLanguage,
         'contactPoint' => $contactPoint,
         'geo' => [
@@ -626,34 +357,34 @@ if ($lbAction === 'save' && $branchId <= 0) {
 
     if (empty($customParse['errors'])) {
         // In Branch-Datenbank speichern
-        $saveSql = rex_sql::factory();
-        $saveSql->setQuery('UPDATE ' . rex::getTable('jsonld_localbusiness_branches') . ' SET config = ?, modified = ? WHERE id = ? AND clang_id = ?', [
+        $saveSql = Sql::factory();
+        $saveSql->setQuery('UPDATE ' . Core::TABLE_PREFIX . 'jsonld_localbusiness_branches' . ' SET config = ?, modified = ? WHERE id = ? AND clang_id = ?', [
             json_encode($config),
             date('Y-m-d H:i:s'),
             $branchId,
             $activeClangId
         ]);
 
-        $message .= rex_view::success('LocalBusiness Schema für Standort wurde gespeichert.');
+        $message .= Message::success('LocalBusiness Schema für Standort wurde gespeichert.');
         if (!empty($customParse['warnings'])) {
-            $message .= rex_view::warning(implode('<br>', array_map('htmlspecialchars', $customParse['warnings'])));
+            $message .= Message::warning(implode('<br>', array_map('htmlspecialchars', $customParse['warnings'])));
         }
     }
     }
 }
 
 // Alle Standorte laden (domain-spezifisch)
-$branchesQuery = rex_sql::factory();
+$branchesQuery = Sql::factory();
 
 // Prüfe ob domain_id Spalte existiert
-$checkDomainColumn = rex_sql::factory();
-$checkDomainColumn->setQuery('SHOW COLUMNS FROM ' . rex::getTable('jsonld_localbusiness_branches') . ' LIKE "domain_id"');
+$checkDomainColumn = Sql::factory();
+$checkDomainColumn->setQuery('SHOW COLUMNS FROM ' . Core::TABLE_PREFIX . 'jsonld_localbusiness_branches' . ' LIKE "domain_id"');
 $hasDomainColumn = $checkDomainColumn->getRows() > 0;
 
 if ($hasDomainColumn && DomainConfig::isMultiDomain()) {
-    $branchesQuery->setQuery('SELECT * FROM ' . rex::getTable('jsonld_localbusiness_branches') . ' WHERE clang_id = ? AND (domain_id = ? OR domain_id IS NULL) ORDER BY is_main_branch DESC, sort_order ASC, branch_name ASC', [$activeClangId, $activeDomainId]);
+    $branchesQuery->setQuery('SELECT * FROM ' . Core::TABLE_PREFIX . 'jsonld_localbusiness_branches' . ' WHERE clang_id = ? AND (domain_id = ? OR domain_id IS NULL) ORDER BY is_main_branch DESC, sort_order ASC, branch_name ASC', [$activeClangId, $activeDomainId]);
 } else {
-    $branchesQuery->setQuery('SELECT * FROM ' . rex::getTable('jsonld_localbusiness_branches') . ' WHERE clang_id = ? ORDER BY is_main_branch DESC, sort_order ASC, branch_name ASC', [$activeClangId]);
+    $branchesQuery->setQuery('SELECT * FROM ' . Core::TABLE_PREFIX . 'jsonld_localbusiness_branches' . ' WHERE clang_id = ? ORDER BY is_main_branch DESC, sort_order ASC, branch_name ASC', [$activeClangId]);
 }
 $branches = $branchesQuery->getArray();
 
@@ -701,8 +432,8 @@ if ($selectedBranch !== null && !array_key_exists('name', $localBusinessConfig))
 
 // Erfolgsmeldung nach dem Anlegen eines Standorts (Redirect-Ziel), aber nicht
 // mehr, sobald auf dieser Seite bereits gespeichert wurde.
-if (rex_request('lb_created', 'int', 0) === 1 && $lbAction === '' && $selectedBranch !== null) {
-    $message = rex_view::success('Neuer Standort „' . htmlspecialchars((string) ($selectedBranch['branch_name'] ?? '')) . '“ wurde erstellt – Sie bearbeiten ihn jetzt.') . $message;
+if (Request::request('lb_created', 'int', 0) === 1 && $lbAction === '' && $selectedBranch !== null) {
+    $message = Message::success('Neuer Standort „' . htmlspecialchars((string) ($selectedBranch['branch_name'] ?? '')) . '“ wurde erstellt – Sie bearbeiten ihn jetzt.') . $message;
 }
 
 // Öffnungszeiten (be_table) vorbereiten
@@ -727,10 +458,6 @@ foreach ($openingHoursSpec as $specRow) {
     ];
 }
 
-$openingHoursYform = jsonld_manager_create_opening_hours_yform($openingHoursRows, true);
-$openingHoursForm = $openingHoursYform->getForm();
-$openingHoursForm = preg_replace('~</?form\b[^>]*>~i', '', (string) $openingHoursForm);
-
 $openingHoursSpecPreview = $localBusinessConfig['openingHoursSpecification'] ?? [];
 if (is_string($openingHoursSpecPreview)) {
     $openingHoursSpecPreview = json_decode($openingHoursSpecPreview, true) ?: [];
@@ -749,7 +476,7 @@ echo LanguageConfig::renderClangTabs($activeClangId);
 $baseUrlJs = htmlspecialchars(getWebsiteUrlForDomain($activeDomainId), ENT_QUOTES);
 
 // Live JSON-LD Generator JavaScript
-echo '<style>
+echo '<style nonce="' . Response::getNonce() . '">
 .jsonld-preview-col {
     position: relative;
 }
@@ -771,7 +498,7 @@ echo '<style>
     margin-bottom: 12px;
 }
 </style>
-<script>
+' . Ui::scriptTag() . '
 // Domain-spezifische Base-URL für JavaScript
 const baseUrl = "' . $baseUrlJs . '";
 const mediaBaseUrl = baseUrl + "/media/";
@@ -977,27 +704,10 @@ function setHiddenField(form, name, value) {
 }
 
 function collectOpeningHoursRows() {
-    const rows = [];
-    const tableRows = document.querySelectorAll("#lb-main-form .formbe_table table tbody tr");
-
-    tableRows.forEach(function(row) {
-        const cells = row.querySelectorAll("td.be-value-input");
-        if (cells.length < 3) {
-            return;
-        }
-
-        const dayField = cells[0].querySelector("input, select, textarea");
-        const opensField = cells[1].querySelector("input, select, textarea");
-        const closesField = cells[2].querySelector("input, select, textarea");
-
-        rows.push({
-            day_of_week: dayField ? (dayField.value || "") : "",
-            opens: opensField ? (opensField.value || "") : "",
-            closes: closesField ? (closesField.value || "") : ""
-        });
+    return Array.from(document.querySelectorAll("#lb-main-form [data-jsonld-rows] tbody tr"), function(row) {
+        const value = function(key) { return row.querySelector("[data-jsonld-hours=\"" + key + "\"]").value; };
+        return { day_of_week: value("day_of_week"), opens: value("opens"), closes: value("closes") };
     });
-
-    return rows;
 }
 
 function normalizeDayOfWeek(day) {
@@ -1061,12 +771,6 @@ document.addEventListener("DOMContentLoaded", function() {
     if (form) {
         form.addEventListener("input", updateJSON);
         form.addEventListener("change", updateJSON);
-        form.addEventListener("click", function(event) {
-            const target = event.target;
-            if (target && (target.closest(".btn-delete") || target.closest("#yform-jsonld_lb_opening_hours-opening_hours_spec-add-row") || target.closest("#yform-jsonld_lb_opening_hours-opening_hours_spec-add-mobile-row"))) {
-                setTimeout(updateJSON, 0);
-            }
-        });
         form.addEventListener("submit", function(event) {
             if (!hasEditableBranch) {
                 event.preventDefault();
@@ -1075,7 +779,6 @@ document.addEventListener("DOMContentLoaded", function() {
             const coordinates = document.getElementById("lb_coordinates");
 
             setHiddenField(form, "lb_coordinates_sync", coordinates ? coordinates.value : "");
-            setHiddenField(form, "lb_opening_hours_json", JSON.stringify(collectOpeningHoursRows()));
         });
     }
 
@@ -1137,25 +840,25 @@ $branchSwitcherHtml = '';
 if (!empty($branches)) {
     $branchSwitcherOptions = '';
     foreach ($branches as $switchBranch) {
-        $switchUrl = rex_url::currentBackendPage(['branch_id' => (int) $switchBranch['id']]);
+        $switchUrl = Url::currentBackendPage(['branch_id' => (int) $switchBranch['id']]);
         $switchLabel = (string) ($switchBranch['branch_name'] ?? ('Standort ' . $switchBranch['id']));
         if (!empty($switchBranch['is_main_branch'])) {
             $switchLabel .= ' — Hauptstandort';
         }
         $branchSwitcherOptions .= '<option value="' . $switchUrl . '"' . ($switchBranch['id'] == $branchId ? ' selected' : '') . '>' . htmlspecialchars($switchLabel) . '</option>';
     }
-    $branchSwitcherHtml = '<div class="panel panel-default" style="margin-bottom: 15px;">
+    $branchSwitcherHtml = '<div class="jsonld-x23 panel panel-default">
                 <div class="panel-body">
-                    <div class="form-group" style="margin-bottom: 0;">
-                        <label for="lb-branch-switcher" style="font-weight: bold;">Zu bearbeitender Standort:</label>
+                    <div class="jsonld-x24 form-group">
+                        <label class="jsonld-x25" for="lb-branch-switcher">Zu bearbeitender Standort:</label>
                         <select id="lb-branch-switcher" class="form-control selectpicker" data-size="10" data-live-search="true">
                             ' . $branchSwitcherOptions . '
                         </select>
-                        <small class="help-block" style="color: #999;">Wechselt zum gewählten Standort. Nicht gespeicherte Eingaben gehen dabei verloren.</small>
+                        <small class="jsonld-x26 help-block">Wechselt zum gewählten Standort. Nicht gespeicherte Eingaben gehen dabei verloren.</small>
                     </div>
                 </div>
             </div>
-            <script>
+            ' . Ui::scriptTag() . '
             (function() {
                 var sw = document.getElementById("lb-branch-switcher");
                 if (!sw) { return; }
@@ -1175,9 +878,9 @@ echo '<div class="row">
             <input type="hidden" name="lb_action" value="save">
             <input type="hidden" name="domain_id" value="' . $activeDomainId . '">
             <input type="hidden" name="branch_id" value="' . $branchId . '">
-            ' . ($isFormLocked ? '<div class="alert alert-warning" style="margin-bottom: 15px;">Bitte legen Sie zuerst einen Standort an. Ohne Standort sind Eingaben und Speichern deaktiviert.</div>' : '') . '
+            ' . ($isFormLocked ? '<div class="jsonld-x23 alert alert-warning">Bitte legen Sie zuerst einen Standort an. Ohne Standort sind Eingaben und Speichern deaktiviert.</div>' : '') . '
             <fieldset ' . ($isFormLocked ? 'disabled="disabled" aria-disabled="true"' : '') . '>
-            ' . (!$isFormLocked && $selectedBranch !== null ? '<p style="font-size: 16px; margin: 0 0 15px;"><i class="fa fa-map-marker"></i> Standort: <strong>' . htmlspecialchars((string) ($selectedBranch['branch_name'] ?? '')) . '</strong>' . (!empty($selectedBranch['is_main_branch']) ? ' <span class="label label-warning">Hauptstandort</span>' : '') . '</p>' : '') . '
+            ' . (!$isFormLocked && $selectedBranch !== null ? '<p class="jsonld-x27"><i class="fa fa-map-marker"></i> Standort: <strong>' . htmlspecialchars((string) ($selectedBranch['branch_name'] ?? '')) . '</strong>' . (!empty($selectedBranch['is_main_branch']) ? ' <span class="label label-warning">Hauptstandort</span>' : '') . '</p>' : '') . '
 
             <div class="panel panel-primary">
                 <header class="panel-heading">
@@ -1190,7 +893,7 @@ echo '<div class="row">
                     <input type="text" name="branch_name" id="branch_name" class="form-control"
                            value="' . htmlspecialchars((string) ($selectedBranch['branch_name'] ?? '')) . '"
                            placeholder="z. B. Filiale Musterstraße">
-                    <small class="help-block" style="color: #999;">Nur zur Unterscheidung im Backend – erscheint nicht im JSON-LD.</small>
+                    <small class="jsonld-x26 help-block">Nur zur Unterscheidung im Backend – erscheint nicht im JSON-LD.</small>
                 </div>
 
                 <div class="form-group">
@@ -1198,7 +901,7 @@ echo '<div class="row">
                     <input type="text" name="lb_name" id="lb_name" class="form-control"
                            value="' . htmlspecialchars($localBusinessConfig['name'] ?? '') . '"
                            placeholder="Restaurant Zur Post">
-                    <small class="help-block" style="color: #999;">Erscheint im JSON-LD als <code>name</code>. Bei leerem Namen wird das Schema für diesen Standort deaktiviert.</small>
+                    <small class="jsonld-x26 help-block">Erscheint im JSON-LD als <code>name</code>. Bei leerem Namen wird das Schema für diesen Standort deaktiviert.</small>
                 </div>
                 
                 <div class="form-group">
@@ -1206,7 +909,7 @@ echo '<div class="row">
                     <input type="text" name="lb_type" id="lb_type" class="form-control" 
                            value="' . htmlspecialchars($localBusinessConfig['businessType'] ?? '') . '" 
                            placeholder="EventVenue">
-                    <small class="help-block" style="color: #999;">
+                    <small class="jsonld-x26 help-block">
                         Beispiele: AutoDealer, AutoRepair, Bakery, BarOrPub, BedAndBreakfast, BeautySalon, BookStore, Brewery, CafeOrCoffeeShop, ClothingStore, Dentist, Distillery, EducationalOrganization, ElectronicsStore, EventVenue, FastFoodRestaurant, Florist, FoodEstablishment, FurnitureStore, GasStation, HairSalon, HardwareStore, HealthClub, Hostel, Hotel, IceCreamShop, JewelryStore, MedicalBusiness, MedicalClinic, Motel, NailSalon, PetStore, Pharmacy, Restaurant, ShoeStore, Spa, SportsClub, Store, TouristInformationCenter, TravelAgency, VeterinaryCare, Winery.
                     </small>
                 </div>
@@ -1237,17 +940,18 @@ echo '<div class="row">
                 </header>
                 <div class="panel-body">';
 
-$mediaWidget = rex_var_medialist::getWidget(
-    3001,
+$mediaWidget = (string) new MediaListInput(
     'lb_images',
-    (string) ($localBusinessConfig['images'] ?? ''),
-    ['types' => 'jpg,jpeg,png,gif,webp,avif', 'preview' => true]
-);
+    'lb_images',
+    array_values(array_filter(explode(',', (string) ($localBusinessConfig['images'] ?? '')))),
+    types: ['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif'],
+    preview: true,
+)->render();
 
 echo '          <div class="form-group">
                         <label for="lb_images">LocalBusiness Bilder:</label>
                         ' . $mediaWidget . '
-                        <small class="help-block" style="color: #999;">
+                        <small class="jsonld-x26 help-block">
                             Mehrfachauswahl erlaubt. Ausgabe in JSON-LD als <code>image</code>-Array. Empfehlung: JPG oder WEBP im Querformat (ideal 1200×900, mindestens 800×600).
                         </small>
                     </div>
@@ -1256,7 +960,7 @@ echo '          <div class="form-group">
             
             <div class="panel panel-primary">
                 <header class="panel-heading">
-                    <h1 class="panel-title">Standort <small style="color: #999;">(optional)</small></h1>
+                    <h1 class="panel-title">Standort <small class="jsonld-x26">(optional)</small></h1>
                 </header>
                 <div class="panel-body">
                 
@@ -1265,7 +969,7 @@ echo '          <div class="form-group">
                     <input type="text" name="lb_street_address" id="lb_street_address" class="form-control" 
                            value="' . htmlspecialchars($localBusinessConfig['streetAddress'] ?? '') . '" 
                            placeholder="Musterstraße 123">
-                    <small class="help-block" style="color: #999;">Adresse des Geschäftsstandorts (kann von der Organisation abweichen)</small>
+                    <small class="jsonld-x26 help-block">Adresse des Geschäftsstandorts (kann von der Organisation abweichen)</small>
                 </div>
                 
                 <div class="row">
@@ -1292,17 +996,17 @@ echo '          <div class="form-group">
                     <input type="text" name="lb_address_country" id="lb_address_country" class="form-control" 
                            value="' . htmlspecialchars($localBusinessConfig['addressCountry'] ?? '') . '" 
                            placeholder="DE">
-                    <small class="help-block" style="color: #999;">ISO 3166-1 Alpha-2 Code (z.B. DE, AT, CH)</small>
+                    <small class="jsonld-x26 help-block">ISO 3166-1 Alpha-2 Code (z.B. DE, AT, CH)</small>
                 </div>
                 
-                <hr style="margin: 25px 0;">
+                <hr class="jsonld-x28">
                 
                 <div class="form-group">
                     <label for="lb_coordinates">Koordinaten:</label>
                     <input type="text" name="lb_coordinates" id="lb_coordinates" class="form-control" 
                            value="' . htmlspecialchars($localBusinessConfig['coordinates'] ?? '') . '" 
                            placeholder="52.5200, 13.4050">
-                    <small class="help-block" style="color: #999;">Format: Breitengrad, Längengrad (Google Maps)</small>
+                    <small class="jsonld-x26 help-block">Format: Breitengrad, Längengrad (Google Maps)</small>
                 </div>
 
                 <div class="form-group">
@@ -1317,7 +1021,7 @@ echo '          <div class="form-group">
                     <input type="text" name="lb_area_served" id="lb_area_served" class="form-control"
                            value="' . htmlspecialchars($localBusinessConfig['areaServed'] ?? '') . '"
                            placeholder="München, Dachau, Fürstenfeldbruck">
-                    <small class="help-block" style="color: #999;">Beschreibt das Servicegebiet des Standorts selbst (nicht der Kontaktstelle).</small>
+                    <small class="jsonld-x26 help-block">Beschreibt das Servicegebiet des Standorts selbst (nicht der Kontaktstelle).</small>
                 </div>
                 </div>
             </div>
@@ -1327,7 +1031,7 @@ echo '          <div class="form-group">
                     <h1 class="panel-title">Öffnungszeiten-Spezifikation</h1>
                 </header>
                 <div class="panel-body">
-                    ' . $openingHoursForm . '
+                    ' . Ui::openingHours($openingHoursRows) . '
                 </div>
             </div>
 
@@ -1366,7 +1070,7 @@ echo '              <option value=""' . ($contactPointType === '' ? ' selected' 
                     <input type="text" name="lb_contactpoint_language" id="lb_contactpoint_language" class="form-control"
                            value="' . htmlspecialchars(is_array($localBusinessConfig['contactPoint']['availableLanguage'] ?? null) ? implode(', ', $localBusinessConfig['contactPoint']['availableLanguage']) : ($localBusinessConfig['contactPoint']['availableLanguage'] ?? '')) . '"
                            placeholder="de, en">
-                    <small class="help-block" style="color: #999;">Mehrere Werte kommagetrennt oder je Zeile, z. B. de, en.</small>
+                    <small class="jsonld-x26 help-block">Mehrere Werte kommagetrennt oder je Zeile, z. B. de, en.</small>
                 </div>
 
                 <div class="form-group">
@@ -1374,7 +1078,7 @@ echo '              <option value=""' . ($contactPointType === '' ? ' selected' 
                     <input type="text" name="lb_contactpoint_area_served" id="lb_contactpoint_area_served" class="form-control"
                            value="' . htmlspecialchars(is_array($localBusinessConfig['contactPoint']['areaServed'] ?? null) ? implode(', ', $localBusinessConfig['contactPoint']['areaServed']) : ($localBusinessConfig['contactPoint']['areaServed'] ?? '')) . '"
                            placeholder="Bayern, München, DE, AT">
-                    <small class="help-block" style="color: #999;">Optional separat vom Standort-Servicegebiet pflegen. Mehrere Werte kommagetrennt oder je Zeile.</small>
+                    <small class="jsonld-x26 help-block">Optional separat vom Standort-Servicegebiet pflegen. Mehrere Werte kommagetrennt oder je Zeile.</small>
                 </div>
                 </div>
             </div>
@@ -1403,7 +1107,7 @@ echo '              <option value=""' . ($contactPointType === '' ? ' selected' 
                         <input type="text" name="lb_knows_language" id="lb_knows_language" class="form-control"
                                value="' . htmlspecialchars(implode(', ', (array) ($localBusinessConfig['knowsLanguage'] ?? []))) . '"
                                placeholder="de, en, it">
-                        <small class="help-block" style="color: #999;">Kommagetrennt, z. B. de, en.</small>
+                        <small class="jsonld-x26 help-block">Kommagetrennt, z. B. de, en.</small>
                     </div>
                 </div>
             </div>
@@ -1416,7 +1120,7 @@ echo '              <option value=""' . ($contactPointType === '' ? ' selected' 
                     <div class="form-group">
                         <label for="lb_custom_jsonld_raw">Zusätzliche JSON-LD Felder (JSON-Objekt):</label>
                         <textarea name="lb_custom_jsonld_raw" id="lb_custom_jsonld_raw" class="form-control" rows="8" placeholder="{&#10;  &quot;keywords&quot;: [&quot;jsonld&quot;, &quot;seo&quot;],&#10;  &quot;additionalType&quot;: &quot;https://example.com/types/custom&quot;&#10;}">' . htmlspecialchars((string) ($localBusinessConfig['custom_jsonld_raw'] ?? '')) . '</textarea>
-                        <small id="lb_custom_jsonld_help" class="help-block" style="color: #999;">Optionales JSON-Objekt mit Zusatzfeldern. @context, @type und @id werden ignoriert.</small>
+                        <small id="lb_custom_jsonld_help" class="jsonld-x26 help-block">Optionales JSON-Objekt mit Zusatzfeldern. @context, @type und @id werden ignoriert.</small>
                     </div>
                 </div>
             </div>
@@ -1428,18 +1132,18 @@ echo '              <option value=""' . ($contactPointType === '' ? ' selected' 
     
     <div class="col-md-6 jsonld-preview-col">
         
-        <div class="panel panel-primary" style="margin-bottom: 20px;">
+        <div class="jsonld-x29 panel panel-primary">
             <header class="panel-heading">
                 <h1 class="panel-title">Standorte verwalten</h1>
             </header>
             <div class="panel-body">
                 
-                <div class="row" style="margin-bottom: 15px;">
+                <div class="jsonld-x23 row">
                     <div class="col-md-12">
-                        <form method="post" style="display: flex; gap: 10px; align-items: center;">
+                        <form class="jsonld-x30" method="post">
                             ' . $csrfTokenField . '
                             <input type="hidden" name="lb_action" value="create_branch">
-                            <input type="text" name="branch_name" class="form-control" placeholder="Standortname (z.B. Standort Musterstraße 15)" style="flex: 1;" required>
+                            <input type="text" name="branch_name" class="jsonld-x31 form-control" placeholder="Standortname (z.B. Standort Musterstraße 15)" required>
                             <button type="submit" class="btn btn-success">Neuen Standort anlegen</button>
                         </form>
                     </div>
@@ -1448,7 +1152,7 @@ echo '              <option value=""' . ($contactPointType === '' ? ' selected' 
 // Liste aller Standorte
 if (!empty($branches)) {
     echo '<table class="table table-striped">';
-    echo '<thead><tr><th style="font-size: 12px; font-weight: normal;">Name</th><th style="width: 150px; text-align: right; font-size: 12px; font-weight: normal;">Aktionen</th></tr></thead>';
+    echo '<thead><tr><th class="jsonld-x32">Name</th><th class="jsonld-x33">Aktionen</th></tr></thead>';
     echo '<tbody>';
     
     foreach ($branches as $branch) {
@@ -1458,11 +1162,11 @@ if (!empty($branches)) {
         
         echo '<tr>';
         if ($isSelected) {
-            echo '<td><strong style="font-size: 17px !important;">' . htmlspecialchars((string) ($branch['branch_name'] ?? '')) . '</strong></td>';
+            echo '<td><strong class="jsonld-x34">' . htmlspecialchars((string) ($branch['branch_name'] ?? '')) . '</strong></td>';
         } else {
             echo '<td>' . htmlspecialchars((string) ($branch['branch_name'] ?? '')) . '</td>';
         }
-        echo '<td style="text-align: right;">';
+        echo '<td class="jsonld-x4">';
         
         // Hauptstandort-Icon
         if ($branch['is_main_branch']) {
@@ -1470,7 +1174,7 @@ if (!empty($branches)) {
             echo '<button type="button" class="btn btn-warning" disabled title="Ist Hauptstandort"><i class="fa fa-star"></i></button> ';
         } else {
             // Inaktives Icon - Button zum Setzen als Hauptstandort
-            echo '<form method="post" style="display: inline;">';
+            echo '<form class="jsonld-x3" method="post">';
             echo $csrfTokenField;
             echo '<input type="hidden" name="lb_action" value="set_main_branch">';
             echo '<input type="hidden" name="branch_id" value="' . $branch['id'] . '">';
@@ -1484,7 +1188,7 @@ if (!empty($branches)) {
             echo '<button type="button" class="btn btn-default" disabled title="Hauptstandort kann nicht gelöscht werden"><i class="fa fa-trash"></i></button> ';
         } else {
             // Aktiver Löschen-Button für normale Standorte
-            echo '<form method="post" style="display: inline;" onsubmit="return confirm(\'Standort wirklich löschen?\')">';
+            echo '<form class="jsonld-x3" method="post" data-jsonld-confirm="Standort wirklich löschen?">';
             echo $csrfTokenField;
             echo '<input type="hidden" name="lb_action" value="delete_branch">';
             echo '<input type="hidden" name="branch_id" value="' . $branch['id'] . '">';
@@ -1493,7 +1197,7 @@ if (!empty($branches)) {
         }
         
         // Bearbeiten-Button
-        echo '<a href="' . rex_url::currentBackendPage(['branch_id' => $branch['id']]) . '" class="btn btn-info"><i class="fa fa-edit"></i></a>';
+        echo '<a href="' . Url::currentBackendPage(['branch_id' => $branch['id']]) . '" class="btn btn-info"><i class="fa fa-edit"></i></a>';
         echo '</td>';
         echo '</tr>';
     }
@@ -1509,14 +1213,14 @@ echo '            </div>
         </div>
         
         <div class="jsonld-preview-sticky">
-        <pre id="json-preview" style="background: #f8f9fa; color: #333; border: 1px solid #ddd; padding: 15px; min-height: 400px; font-size: 12px; overflow-x: auto; font-family: Monaco, Menlo, monospace; border-radius: 4px;">
+        <pre class="jsonld-x35" id="json-preview">
 Geben Sie Daten ein um eine Vorschau zu sehen...
         </pre>
         </div>
     </div>
 </div>
 
-<style>
+<style nonce="' . Response::getNonce() . '">
 #jsonld-manager .rex-form-panel-footer {
     padding: 12px !important;
     background: rgba(0, 0, 0, .28) !important;
@@ -1549,8 +1253,5 @@ Geben Sie Daten ein um eine Vorschau zu sehen...
 
 $content = ob_get_clean();
 
-$fragment = new rex_fragment();
-$fragment->setVar('title', 'LocalBusiness Schema', false);
-$fragment->setVar('body', $content, false);
-echo $fragment->parse('core/page/section.php');
+echo Ui::section('LocalBusiness Schema', $content);
 ?>

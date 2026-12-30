@@ -1,4 +1,10 @@
 <?php
+
+use FriendsOfRedaxo\JsonLdManager\Ui;
+use Redaxo\Core\Config;
+use Redaxo\Core\Http\Request;
+use Redaxo\Core\Security\CsrfToken;
+use Redaxo\Core\View\Message;
 /**
  * JSON-LD Manager - Legacy Meta Integration
  *
@@ -7,17 +13,17 @@
  * @package JsonldManager
  */
 
-$csrfToken = rex_csrf_token::factory('jsonld_manager_legacy_meta');
+$csrfToken = CsrfToken::factory('jsonld_manager_legacy_meta');
 $csrfTokenField = $csrfToken->getHiddenField();
 
-$func = rex_request('func', 'string', '');
+$func = Request::request('func', 'string', '');
 
 // Verarbeitung (optional: hier kann später Logik ergänzt werden)
 if ($func === 'save_legacy_meta') {
     if (!$csrfToken->isValid()) {
-        echo rex_view::error('Sicherheitsprüfung fehlgeschlagen (CSRF). Bitte Seite neu laden.');
+        echo Message::error('Sicherheitsprüfung fehlgeschlagen (CSRF). Bitte Seite neu laden.');
     } else {
-        $legacyMeta = rex_post('legacy_meta', 'string', '');
+        $legacyMeta = Request::post('legacy_meta', 'string', '');
         // Prüfung auf "bösen" Code, aber Meta-Tags sind immer erlaubt
         $metaTagPattern = '/^\s*<meta\s/i';
         $lines = preg_split('/\r?\n/', $legacyMeta);
@@ -48,16 +54,16 @@ if ($func === 'save_legacy_meta') {
             }
         }
         if ($badFound) {
-            echo rex_view::error('Dein Eintrag enthält unerlaubten Code (PHP, JavaScript, Event-Handler oder unsichere HTML-Tags). Bitte nur reine Meta-Tags oder statisches HTML verwenden!');
+            echo Message::error('Dein Eintrag enthält unerlaubten Code (PHP, JavaScript, Event-Handler oder unsichere HTML-Tags). Bitte nur reine Meta-Tags oder statisches HTML verwenden!');
         } else {
-            rex_config::set('jsonld_manager', 'legacy_meta_raw', $legacyMeta);
-            echo rex_view::success('Legacy Meta-Daten wurden gespeichert.');
+            Config::set('jsonld_manager', 'legacy_meta_raw', $legacyMeta);
+            echo Message::success('Legacy Meta-Daten wurden gespeichert.');
         }
     }
 }
 
 // Vorbelegung aus Config
-$legacyMeta = rex_config::get('jsonld_manager', 'legacy_meta_raw', '');
+$legacyMeta = Config::get('jsonld_manager', 'legacy_meta_raw', '');
 
 
 ob_start();
@@ -72,7 +78,7 @@ ob_start();
                     <h1 class="panel-title">Legacy Meta-Daten</h1>
                 </header>
                 <div class="panel-body">
-                    <textarea name="legacy_meta" class="form-control" rows="18" style="font-family:monospace; min-height:350px;" placeholder="Hier können alte Meta-/SEO-Daten eingefügt werden..."><?= htmlspecialchars($legacyMeta) ?></textarea>
+                    <textarea name="legacy_meta" class="jsonld-x36 form-control" rows="18" placeholder="Hier können alte Meta-/SEO-Daten eingefügt werden..."><?= htmlspecialchars($legacyMeta) ?></textarea>
                 </div>
             </div>
         </div>
@@ -93,13 +99,10 @@ ob_start();
             </div>
         </div>
     </div>
-    <div class="rex-form-panel-footer" style="padding: 12px; background: rgba(0,0,0,.28); border-top: 1px solid rgba(255,255,255,.08); display: flex; justify-content: flex-end; align-items: center;">
+    <div class="jsonld-x22 rex-form-panel-footer">
         <button type="submit" class="btn btn-apply" form="jsonld-legacy-meta-form">Speichern</button>
     </div>
 </form>
 <?php
 $content = ob_get_clean();
-$fragment = new rex_fragment();
-$fragment->setVar('title', 'Legacy Meta Integration', false);
-$fragment->setVar('body', $content, false);
-echo $fragment->parse('core/page/section.php');
+echo Ui::section('Legacy Meta Integration', $content);

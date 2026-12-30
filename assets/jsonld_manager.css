@@ -672,3 +672,53 @@ select#branch-selector {
     opacity: 0.75;
     text-decoration: line-through;
 }
+.jsonld-x1 { display: flex; flex-direction: column; align-items: flex-end; margin-bottom: 15px; gap: 10px; }
+.jsonld-x2 { display: flex; align-items: center; gap: 10px; }
+.jsonld-x3 { display: inline; }
+.jsonld-x4 { text-align: right; }
+.jsonld-x5 { display: block; margin: 0 0 5px; font-weight: bold; }
+.jsonld-x6 { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.jsonld-x7 { margin: 5px 0 0; }
+.jsonld-x8 { font-size: 12px; }
+.jsonld-x9 { padding: 8px 12px; margin-bottom: 15px; }
+.jsonld-x10 { display: none; margin-bottom: 15px; }
+.jsonld-x11 { float: right; }
+.jsonld-x12 { font-family: Monaco, Menlo, monospace; font-size: 12px; }
+.jsonld-x13 { margin-top: 10px; text-align: right; }
+.jsonld-x14 { background: #f8f9fa; color: #333; border: 1px solid #ddd; padding: 15px; min-height: 260px; font-size: 12px; overflow-x: auto; font-family: Monaco, Menlo, monospace; border-radius: 4px; }
+.jsonld-x15 { color:#999; }
+.jsonld-x16 { display:block;font-weight:bold; }
+.jsonld-x17 { margin-bottom: 12px; }
+.jsonld-x18 { font-family:monospace; min-height:810px; }
+.jsonld-x19 { margin-bottom: 10px; }
+.jsonld-x20 { display:block; margin-bottom: 6px; }
+.jsonld-x21 { display:flex; gap:8px; flex-wrap:wrap; }
+.jsonld-x22 { padding: 12px; background: rgba(0,0,0,.28); border-top: 1px solid rgba(255,255,255,.08); display: flex; justify-content: flex-end; align-items: center; }
+.jsonld-x23 { margin-bottom: 15px; }
+.jsonld-x24 { margin-bottom: 0; }
+.jsonld-x25 { font-weight: bold; }
+.jsonld-x26 { color: #999; }
+.jsonld-x27 { font-size: 16px; margin: 0 0 15px; }
+.jsonld-x28 { margin: 25px 0; }
+.jsonld-x29 { margin-bottom: 20px; }
+.jsonld-x30 { display: flex; gap: 10px; align-items: center; }
+.jsonld-x31 { flex: 1; }
+.jsonld-x32 { font-size: 12px; font-weight: normal; }
+.jsonld-x33 { width: 150px; text-align: right; font-size: 12px; font-weight: normal; }
+.jsonld-x34 { font-size: 17px !important; }
+.jsonld-x35 { background: #f8f9fa; color: #333; border: 1px solid #ddd; padding: 15px; min-height: 400px; font-size: 12px; overflow-x: auto; font-family: Monaco, Menlo, monospace; border-radius: 4px; }
+.jsonld-x36 { font-family:monospace; min-height:350px; }
+.jsonld-x37 { margin-top: 10px; }
+.jsonld-x38 { font-weight:600; margin-bottom:8px; }
+.jsonld-x39 { margin-bottom:8px; }
+.jsonld-x40 { margin:0; padding-left:18px; max-height:340px; overflow:auto; }
+.jsonld-x41 { width: 30%; }
+.jsonld-x42 { vertical-align: middle; }
+.jsonld-x43 { margin: 0 0 12px; padding-left: 18px; }
+.jsonld-x44 { margin: 0; }
+.jsonld-x45 { margin-top: 8px; }
+.jsonld-x46 { padding: 12px; background: rgba(0,0,0,.28); border-top: 1px solid rgba(255,255,255,.08); display: flex; justify-content: flex-end; align-items: center; margin-top: 0; }
+.jsonld-switch { margin-block-end: 1rem; }
+.jsonld-note { margin: .5rem 0 0; font-size: .875rem; opacity: .75; }
+.jsonld-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.article-row[data-jsonld-href] { cursor: pointer; }

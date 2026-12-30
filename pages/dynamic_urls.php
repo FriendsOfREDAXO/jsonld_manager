@@ -1,12 +1,23 @@
 <?php
 
-if (!rex_addon::get('url')->isAvailable()) {
-    rex_response::sendRedirect(rex_url::backendPage('jsonld_manager/article'));
+use FriendsOfRedaxo\JsonLdManager\Ui;
+use Redaxo\Core\Addon\Addon;
+use Redaxo\Core\Core;
+use Redaxo\Core\Database\Sql;
+use Redaxo\Core\Filesystem\Url;
+use Redaxo\Core\Http\Request;
+use Redaxo\Core\Http\Response;
+use Redaxo\Core\View\Message;
+
+use function Redaxo\Core\View\escape;
+
+if (!Addon::exists('url')) {
+    Response::sendRedirect(Url::backendPage('jsonld_manager/article'));
 }
 
 // Konfigurationsmodus prüfen
-$func = rex_get('func', 'string');
-$profileId = rex_get('profile_id', 'int');
+$func = Request::get('func', 'string');
+$profileId = Request::get('profile_id', 'int');
 
 if ($func === 'edit' && $profileId > 0) {
     // Konfigurationsseite für spezifisches URL-Profil
@@ -15,7 +26,7 @@ if ($func === 'edit' && $profileId > 0) {
 }
 
 // Hauptübersicht der URL-Profile
-$profiles = rex_sql::factory()->getArray('SELECT id, namespace, table_name FROM ' . rex::getTable('url_generator_profile') . ' ORDER BY namespace');
+$profiles = Sql::factory()->getArray('SELECT id, namespace, table_name FROM ' . Core::TABLE_PREFIX . 'url_generator_profile' . ' ORDER BY namespace');
 
 if (count($profiles) > 0) {
     
@@ -33,8 +44,8 @@ if (count($profiles) > 0) {
         $realTableName = str_replace('1_xxx_', '', (string) ($profile['table_name'] ?? ''));
         
         // Prüfe ob Mapping existiert
-        $mappingExists = rex_sql::factory()->getArray(
-            'SELECT id FROM ' . rex::getTable('jsonld_url_profile_mappings') . ' WHERE url_profile_id = ?',
+        $mappingExists = Sql::factory()->getArray(
+            'SELECT id FROM ' . Core::TABLE_PREFIX . 'jsonld_url_profile_mappings' . ' WHERE url_profile_id = ?',
             [$profile['id']]
         );
         
@@ -42,14 +53,14 @@ if (count($profiles) > 0) {
             ? '<span class="label label-success">Konfiguriert</span>'
             : '<span class="label label-warning">Nicht konfiguriert</span>';
             
-        $editUrl = rex_url::currentBackendPage([
+        $editUrl = Url::currentBackendPage([
             'func' => 'edit',
             'profile_id' => $profile['id']
         ]);
         
         $content .= '<tr>';
-        $content .= '<td>' . rex_escape($profile['namespace']) . '</td>';
-        $content .= '<td>' . rex_escape($realTableName) . '</td>';
+        $content .= '<td>' . escape($profile['namespace']) . '</td>';
+        $content .= '<td>' . escape($realTableName) . '</td>';
         $content .= '<td class="text-right">' . $status . '</td>';
         $content .= '<td class="text-right"><a href="' . $editUrl . '" class="btn btn-sm btn-default"><i class="rex-icon rex-icon-edit"></i> Konfigurieren</a></td>';
         $content .= '</tr>';
@@ -57,10 +68,7 @@ if (count($profiles) > 0) {
     
     $content .= '</tbody></table>';
 
-    $fragment = new rex_fragment();
-    $fragment->setVar('title', rex_i18n::msg('jsonld_manager_dynamic_urls_profiles'), false);
-    $fragment->setVar('content', $content, false);
-    echo $fragment->parse('core/page/section.php');
+    echo Ui::section('URL-Profile', '', $content);
 } else {
-    echo rex_view::info(rex_i18n::msg('jsonld_manager_dynamic_urls_no_profiles'));
+    echo Message::info('Es sind noch keine URL-Profile angelegt.');
 }

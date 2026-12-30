@@ -1,17 +1,30 @@
 <?php
 
-$profileId = rex_get('profile_id', 'int');
-$func = rex_get('func', 'string');
-$csrfToken = rex_csrf_token::factory('jsonld_manager_url_config');
+use Redaxo\Core\Http\Response;
+use FriendsOfRedaxo\JsonLdManager\Ui;
+use Redaxo\Core\Config;
+use Redaxo\Core\Core;
+use Redaxo\Core\Database\Exception\SqlException;
+use Redaxo\Core\Database\Sql;
+use Redaxo\Core\Filesystem\Url;
+use Redaxo\Core\Http\Request;
+use Redaxo\Core\Security\CsrfToken;
+use Redaxo\Core\View\Message;
+
+use function Redaxo\Core\View\escape;
+
+$profileId = Request::get('profile_id', 'int');
+$func = Request::get('func', 'string');
+$csrfToken = CsrfToken::factory('jsonld_manager_url_config');
 
 // URL-Profil laden mit allen relevanten Feldern
-$profile = rex_sql::factory()->getArray(
-    'SELECT * FROM ' . rex::getTable('url_generator_profile') . ' WHERE id = ?',
+$profile = Sql::factory()->getArray(
+    'SELECT * FROM ' . Core::TABLE_PREFIX . 'url_generator_profile' . ' WHERE id = ?',
     [$profileId]
 );
 
 if (!$profile) {
-    echo rex_view::error('URL-Profil nicht gefunden.');
+    echo Message::error('URL-Profil nicht gefunden.');
     return;
 }
 
@@ -32,15 +45,15 @@ if (!$yformTableName) {
 }
 
 if (preg_match('/^[A-Za-z0-9_]+$/', $yformTableName) !== 1) {
-    echo rex_view::error('Ungültiger oder unsicherer Tabellenname im URL-Profil.');
+    echo Message::error('Ungültiger oder unsicherer Tabellenname im URL-Profil.');
     return;
 }
 
 $profile['real_table_name'] = $yformTableName;
 
 // Bestehende Mappings laden
-$mapping = rex_sql::factory()->getArray(
-    'SELECT * FROM ' . rex::getTable('jsonld_url_profile_mappings') . ' WHERE url_profile_id = ?',
+$mapping = Sql::factory()->getArray(
+    'SELECT * FROM ' . Core::TABLE_PREFIX . 'jsonld_url_profile_mappings' . ' WHERE url_profile_id = ?',
     [$profileId]
 );
 
@@ -48,20 +61,20 @@ $mapping = rex_sql::factory()->getArray(
 $messages = [];
 
 // Formular verarbeiten
-if (rex_post('save', 'string') === '1') {
+if (Request::post('save', 'string') === '1') {
     if (!$csrfToken->isValid()) {
-        $messages[] = rex_view::error('Sicherheitsprüfung fehlgeschlagen (CSRF). Bitte Seite neu laden.');
+        $messages[] = Message::error('Sicherheitsprüfung fehlgeschlagen (CSRF). Bitte Seite neu laden.');
     } else {
-    $schemaType = rex_post('schema_type', 'string');
-    $active = rex_post('active', 'int', 1);
-    $fieldMappings = rex_post('field_mappings', 'string', '{}');
+    $schemaType = Request::post('schema_type', 'string');
+    $active = Request::post('active', 'int', 1);
+    $fieldMappings = Request::post('field_mappings', 'string', '{}');
     
     // JSON validieren und auf bekannte Mapping-Formate reduzieren
     $mappingsArray = json_decode($fieldMappings, true);
     if (json_last_error() !== JSON_ERROR_NONE || !is_array($mappingsArray)) {
-        $messages[] = rex_view::error('Ungültiges JSON in den Feld-Mappings.');
+        $messages[] = Message::error('Ungültiges JSON in den Feld-Mappings.');
     } elseif (preg_match('/^[A-Za-z][A-Za-z0-9]*$/', $schemaType) !== 1) {
-        $messages[] = rex_view::error('Ungültiger Schema-Typ.');
+        $messages[] = Message::error('Ungültiger Schema-Typ.');
     } else {
         $mappingsArray = \FriendsOfRedaxo\JsonLdManager\Mapping\DynamicFieldMapper::sanitizeMappings($mappingsArray);
         $fieldMappings = json_encode($mappingsArray, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
@@ -70,14 +83,14 @@ if (rex_post('save', 'string') === '1') {
         }
 
         // Mapping speichern/aktualisieren
-        $sql = rex_sql::factory();
+        $sql = Sql::factory();
         if (count($mapping) > 0) {
             // Update
-            $sql->setTable(rex::getTable('jsonld_url_profile_mappings'));
+            $sql->setTable(Core::TABLE_PREFIX . 'jsonld_url_profile_mappings');
             $sql->setWhere(['id' => (int) ($mapping[0]['id'] ?? 0)]);
         } else {
             // Insert
-            $sql->setTable(rex::getTable('jsonld_url_profile_mappings'));
+            $sql->setTable(Core::TABLE_PREFIX . 'jsonld_url_profile_mappings');
             $sql->setValue('url_profile_id', $profileId);
             $sql->setValue('created', date('Y-m-d H:i:s'));
         }
@@ -93,15 +106,15 @@ if (rex_post('save', 'string') === '1') {
             } else {
                 $sql->insert();
             }
-            $messages[] = rex_view::success('Mapping erfolgreich gespeichert.');
+            $messages[] = Message::success('Mapping erfolgreich gespeichert.');
             
             // Mapping neu laden
-            $mapping = rex_sql::factory()->getArray(
-                'SELECT * FROM ' . rex::getTable('jsonld_url_profile_mappings') . ' WHERE url_profile_id = ?',
+            $mapping = Sql::factory()->getArray(
+                'SELECT * FROM ' . Core::TABLE_PREFIX . 'jsonld_url_profile_mappings' . ' WHERE url_profile_id = ?',
                 [$profileId]
             );
-        } catch (rex_sql_exception $e) {
-            $messages[] = rex_view::error('Fehler beim Speichern: ' . $e->getMessage());
+        } catch (SqlException $e) {
+            $messages[] = Message::error('Fehler beim Speichern: ' . $e->getMessage());
         }
     }
     }
@@ -111,8 +124,8 @@ if (rex_post('save', 'string') === '1') {
 $tableFields = [];
 try {
     // WICHTIG: YForm-Tabellenname bereits mit rex_ Prefix
-    $tableFields = rex_sql::factory()->getArray('DESCRIBE ' . $yformTableName);
-} catch (rex_sql_exception $e) {
+    $tableFields = Sql::factory()->getArray('DESCRIBE ' . $yformTableName);
+} catch (SqlException $e) {
     // Fallback: Aus table_parameters laden
     if (!empty($profile['table_parameters']) && is_string($profile['table_parameters'])) {
         $tableParams = json_decode($profile['table_parameters'], true);
@@ -177,10 +190,10 @@ try {
 $sampleData = [];
 // WICHTIG: YForm-Tabellenname bereits mit rex_ Prefix
 try {
-    $sampleData = rex_sql::factory()->getArray(
+    $sampleData = Sql::factory()->getArray(
         'SELECT * FROM ' . $yformTableName . ' WHERE status = 1 LIMIT 3'
     );
-} catch (rex_sql_exception $e) {
+} catch (SqlException $e) {
     $sampleData = [];
 }
 
@@ -352,14 +365,14 @@ foreach ($messages as $message) {
 }
 
 if ($isLegacySchemaType) {
-    echo rex_view::warning(
-        'Der Schema-Typ <strong>' . rex_escape($config['schema_type']) . '</strong> lässt sich über die URL-Profil-Zuordnung nicht vollständig abbilden: '
+    echo Message::warning(
+        'Der Schema-Typ <strong>' . escape($config['schema_type']) . '</strong> lässt sich über die URL-Profil-Zuordnung nicht vollständig abbilden: '
         . 'Pro Datensatz entsteht nur ein einzelnes Schema-Objekt, eine FAQ-Seite benötigt aber alle Frage/Antwort-Paare in einem <code>mainEntity</code>-Array. '
-        . 'Verwenden Sie dafür im Template <code>jsonld_render_faq(\'' . rex_escape($yformTableName) . '\', \'frage_feld\', \'antwort_feld\')</code>.'
+        . 'Verwenden Sie dafür im Template <code>jsonld_render_faq(\'' . escape($yformTableName) . '\', \'frage_feld\', \'antwort_feld\')</code>.'
     );
 }
 
-$backUrl = rex_url::currentBackendPage(['func' => '', 'profile_id' => '']);
+$backUrl = Url::currentBackendPage(['func' => '', 'profile_id' => '']);
 
 echo '<div class="row jsonld-config-layout">';
 echo '  <div class="col-md-6">';
@@ -370,7 +383,7 @@ echo '      </header>';
 echo '      <div class="panel-body">';
 
 echo '        <form id="jsonld-main-form" method="post">';
-echo rex_csrf_token::factory('jsonld_manager_url_config')->getHiddenField();
+echo CsrfToken::factory('jsonld_manager_url_config')->getHiddenField();
 echo '          <input type="hidden" name="func" value="save_url_config">';
 echo '          <input type="hidden" name="profile_id" value="' . (int) $profileId . '">';
 echo '          <input type="hidden" name="save" value="1">';
@@ -390,13 +403,13 @@ if ($isLegacySchemaType) {
 
 echo '          <div class="form-group">';
 echo '            <label for="schema_type">Schema.org Typ</label>';
-echo '            <select id="schema_type" name="schema_type" class="form-control selectpicker" data-live-search="true" data-size="8" onchange="updateSchemaFields()" required>';
+echo '            <select id="schema_type" name="schema_type" class="form-control selectpicker" data-live-search="true" data-size="8" data-jsonld-call="updateSchemaFields" required>';
 echo '              <option value="">-- Schema-Typ wählen --</option>';
 foreach ($schemaTypeGroups as $groupLabel => $groupTypes) {
-    echo '              <optgroup label="' . rex_escape($groupLabel) . '">';
+    echo '              <optgroup label="' . escape($groupLabel) . '">';
     foreach ($groupTypes as $schemaType) {
         $selected = ($config['schema_type'] === $schemaType) ? ' selected' : '';
-        echo '                <option value="' . rex_escape($schemaType) . '"' . $selected . '>' . rex_escape($schemaType) . '</option>';
+        echo '                <option value="' . escape($schemaType) . '"' . $selected . '>' . escape($schemaType) . '</option>';
     }
     echo '              </optgroup>';
 }
@@ -404,9 +417,9 @@ echo '            </select>';
 echo '            <p class="help-block">FAQ-Seiten und Übersichtslisten werden nicht pro Datensatz zugeordnet, sondern im Template über <code>jsonld_render_faq()</code> bzw. <code>jsonld_render_item_list()</code> erzeugt.</p>';
 echo '          </div>';
 
-echo '          <div id="field-mappings-container" style="display:none;">';
+echo '          <div id="field-mappings-container" hidden>';
 echo '            <h4>Feld-Mappings</h4>';
-echo '            <p class="help-block">Verknüpfen Sie Schema.org Properties mit Feldern aus der YForm-Tabelle "' . rex_escape($yformTableName) . '" oder verwenden Sie statische Werte. Properties wie Angebot, Adresse oder Öffnungszeiten können mit „Strukturiert“ aus mehreren Feldern zu einem gültigen Teilobjekt zusammengesetzt werden.</p>';
+echo '            <p class="help-block">Verknüpfen Sie Schema.org Properties mit Feldern aus der YForm-Tabelle "' . escape($yformTableName) . '" oder verwenden Sie statische Werte. Properties wie Angebot, Adresse oder Öffnungszeiten können mit „Strukturiert“ aus mehreren Feldern zu einem gültigen Teilobjekt zusammengesetzt werden.</p>';
 echo '            <div id="field-mappings"></div>';
 echo '          </div>';
 
@@ -418,7 +431,7 @@ echo '    </div>';
 echo '  </div>';
 echo '  <div class="col-md-6 jsonld-preview-col">';
 echo '    <div class="jsonld-preview-sticky">';
-echo '      <pre id="json-preview" style="background: #f8f9fa; color: #333; border: 1px solid #ddd; padding: 15px; min-height: 260px; font-size: 12px; overflow-x: auto; font-family: Monaco, Menlo, monospace; border-radius: 4px;">Wählen Sie einen Schema-Typ aus.</pre>';
+echo '      <pre class="jsonld-x14" id="json-preview">Wählen Sie einen Schema-Typ aus.</pre>';
 echo '    </div>';
 echo '  </div>';
 echo '</div>';
@@ -436,10 +449,7 @@ echo '</div>';
 
 $content = ob_get_clean();
 
-$fragment = new rex_fragment();
-$fragment->setVar('title', 'JSON-LD Schema für URL-Profil: ' . rex_escape($profile['article_name']));
-$fragment->setVar('body', $content, false);
-echo $fragment->parse('core/page/section.php');
+echo Ui::section('JSON-LD Schema für URL-Profil: ' . $profile['article_name'], $content);
 
 $jsonFlags = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
 $schemaPropertiesJson = json_encode($schemaProperties, $jsonFlags);
@@ -469,14 +479,14 @@ if (!is_string($savedMappingsJson) || $savedMappingsJson === '[]') {
 }
 
 ?>
-<style>
+<style nonce="<?= Response::getNonce() ?>">
 .jsonld-nested-block { border: 1px solid #ddd; border-radius: 4px; padding: 10px 12px 0; margin-top: 8px; background: rgba(0,0,0,0.02); }
 .jsonld-nested-block .form-group { margin-bottom: 10px; }
 .jsonld-nested-block label { font-weight: normal; }
 .jsonld-oh-row { border-bottom: 1px dashed #ddd; padding-bottom: 8px; margin-bottom: 8px; }
 .jsonld-oh-days label { font-weight: normal; margin-right: 8px; white-space: nowrap; }
 </style>
-<script>
+<?= Ui::scriptTag() ?>
 // Schema-Properties, strukturierte Property-Definitionen und Sample-Daten für JavaScript verfügbar machen
 const schemaProperties = <?= $schemaPropertiesJson ?>;
 const nestedDefinitions = <?= $nestedDefinitionsJson ?>;
@@ -529,13 +539,13 @@ function bindSelect(select, staticInput, nestedBlock) {
     const apply = function () {
         const value = select.value;
         if (staticInput) {
-            staticInput.style.display = value === STATIC_VALUE ? "block" : "none";
+            staticInput.hidden = !(value === STATIC_VALUE);
             if (value !== STATIC_VALUE) {
                 staticInput.value = "";
             }
         }
         if (nestedBlock) {
-            nestedBlock.style.display = value === NESTED_VALUE ? "block" : "none";
+            nestedBlock.hidden = !(value === NESTED_VALUE);
         }
     };
     $(select).on("changed.bs.select", function () {
@@ -558,7 +568,7 @@ function bindSelect(select, staticInput, nestedBlock) {
 function leafRowHtml(idPrefix, parent, subProperty, label) {
     return `
         <div class="form-group">
-            <label for="${idPrefix}_select">${escapeHtml(label)} <small style="color:#999;">(${escapeHtml(subProperty)})</small></label>
+            <label for="${idPrefix}_select">${escapeHtml(label)} <small class="jsonld-x15">(${escapeHtml(subProperty)})</small></label>
             <div class="row">
                 <div class="col-md-6">
                     <select id="${idPrefix}_select" data-parent="${escapeHtml(parent)}" data-subproperty="${escapeHtml(subProperty)}" class="form-control selectpicker" data-live-search="true" data-size="10">
@@ -566,7 +576,7 @@ function leafRowHtml(idPrefix, parent, subProperty, label) {
                     </select>
                 </div>
                 <div class="col-md-6">
-                    <input type="text" id="${idPrefix}_static" placeholder="Statischer Wert" class="form-control" style="display:none;">
+                    <input type="text" id="${idPrefix}_static" placeholder="Statischer Wert" class="form-control" hidden>
                 </div>
             </div>
         </div>`;
@@ -598,7 +608,7 @@ function addOpeningHoursRow(property, preset) {
 
     row.innerHTML = `
         <div class="form-group jsonld-oh-days">
-            <label style="display:block;font-weight:bold;">Wochentage</label>
+            <label class="jsonld-x16">Wochentage</label>
             ${daysHtml}
             <button type="button" class="btn btn-xs btn-default pull-right" data-oh-remove>Zeile entfernen</button>
         </div>
@@ -633,7 +643,7 @@ function applyLeafPreset(container, subProperty, leaf) {
     if (leaf.type === "static") {
         select.value = STATIC_VALUE;
         if (staticInput) {
-            staticInput.style.display = "block";
+            staticInput.hidden = false;
             staticInput.value = leaf.value || "";
         }
     } else if (leaf.type === "field") {
@@ -648,11 +658,11 @@ function updateSchemaFields() {
     const mappingsDiv = document.getElementById("field-mappings");
 
     if (!schemaType) {
-        container.style.display = "none";
+        container.hidden = true;
         return;
     }
 
-    container.style.display = "block";
+    container.hidden = false;
     mappingsDiv.innerHTML = "";
 
     // Schema-Properties als Bootstrap-Interface erstellen
@@ -667,7 +677,7 @@ function updateSchemaFields() {
         if (nested) {
             if (property === "openingHoursSpecification") {
                 nestedHtml = `
-                    <div class="jsonld-nested-block" id="nested_${property}" style="display:none;">
+                    <div class="jsonld-nested-block" id="nested_${property}" hidden>
                         <p class="help-block">Je Zeile: Wochentage plus Öffnungs- und Schließzeit (Feld oder fester Wert, Format HH:MM).</p>
                         <div id="oh_rows_${property}"></div>
                         <div class="form-group"><button type="button" class="btn btn-sm btn-default" id="oh_add_${property}">Zeile hinzufügen</button></div>
@@ -677,7 +687,7 @@ function updateSchemaFields() {
                     leafRowHtml(`nested_${property}_${subProperty}`, property, subProperty, subLabel)
                 ).join("");
                 nestedHtml = `
-                    <div class="jsonld-nested-block" id="nested_${property}" style="display:none;">
+                    <div class="jsonld-nested-block" id="nested_${property}" hidden>
                         <p class="help-block">Erzeugt ein <code>${escapeHtml(nested.type)}</code>-Objekt aus den folgenden Angaben.</p>
                         ${subRows}
                     </div>`;
@@ -685,7 +695,7 @@ function updateSchemaFields() {
         }
 
         row.innerHTML = `
-            <label for="mapping_${property}"><strong>${escapeHtml(description)}</strong> <small style="color:#999;">(${escapeHtml(property)})</small></label>
+            <label for="mapping_${property}"><strong>${escapeHtml(description)}</strong> <small class="jsonld-x15">(${escapeHtml(property)})</small></label>
             <div class="row">
                 <div class="col-md-6">
                     <select id="mapping_${property}" data-property="${escapeHtml(property)}" class="form-control selectpicker" data-live-search="true" data-size="10">
@@ -693,7 +703,7 @@ function updateSchemaFields() {
                     </select>
                 </div>
                 <div class="col-md-6">
-                    <input type="text" id="static_${property}" placeholder="Statischer Wert" class="form-control" style="display:none;">
+                    <input type="text" id="static_${property}" placeholder="Statischer Wert" class="form-control" hidden>
                 </div>
             </div>
             ${nestedHtml}
@@ -907,20 +917,20 @@ function restoreSavedMappings() {
         if (mapping.type === "static") {
             select.value = STATIC_VALUE;
             if (staticInput) {
-                staticInput.style.display = "block";
+                staticInput.hidden = false;
                 staticInput.value = mapping.value || "";
             }
         } else if (mapping.type === "field") {
             select.value = mapping.value || "";
         } else if (mapping.type === "nested" && nestedBlock) {
             select.value = NESTED_VALUE;
-            nestedBlock.style.display = "block";
+            nestedBlock.hidden = false;
             Object.entries(mapping.fields || {}).forEach(([subProperty, leaf]) => {
                 applyLeafPreset(nestedBlock, subProperty, leaf);
             });
         } else if (mapping.type === "opening_hours" && nestedBlock) {
             select.value = NESTED_VALUE;
-            nestedBlock.style.display = "block";
+            nestedBlock.hidden = false;
             (mapping.rows || []).forEach(row => addOpeningHoursRow(property, row));
         }
 

@@ -1,4 +1,16 @@
 <?php
+
+use FriendsOfRedaxo\JsonLdManager\Ui;
+use Redaxo\Core\Addon\Addon;
+use Redaxo\Core\Config;
+use Redaxo\Core\Content\Article;
+use Redaxo\Core\Content\Category;
+use Redaxo\Core\Core;
+use Redaxo\Core\Database\Sql;
+use Redaxo\Core\Http\Request;
+use Redaxo\Core\Http\Response;
+use Redaxo\Core\Security\CsrfToken;
+use Redaxo\Core\View\Message;
 /**
  * JSON-LD Manager - Artikel JSON-LD Vorschau
  * 
@@ -8,10 +20,10 @@ use FriendsOfRedaxo\JsonLdManager\LanguageConfig;
 use FriendsOfRedaxo\JsonLdManager\JsonLdGenerator;
 use FriendsOfRedaxo\JsonLdManager\DomainConfig;
 
-$addon = rex_addon::get('jsonld_manager');
+$addon = Addon::require('jsonld_manager');
 $activeClangId = LanguageConfig::getActiveClangId();
 $activeDomainId = DomainConfig::getActiveDomainId();
-$csrfToken = rex_csrf_token::factory('jsonld_manager');
+$csrfToken = CsrfToken::factory('jsonld_manager');
 $csrfTokenField = $csrfToken->getHiddenField();
 
 function jsonld_manager_custom_json_key(int $articleId, int $clangId): string {
@@ -25,20 +37,20 @@ function getLocalBusinessBranches(): array
     $activeDomainId = DomainConfig::getActiveDomainId();
 
     try {
-        $sql = rex_sql::factory();
-        $checkDomainColumn = rex_sql::factory();
-        $checkDomainColumn->setQuery('SHOW COLUMNS FROM ' . rex::getTable('jsonld_localbusiness_branches') . ' LIKE "domain_id"');
+        $sql = Sql::factory();
+        $checkDomainColumn = Sql::factory();
+        $checkDomainColumn->setQuery('SHOW COLUMNS FROM ' . Core::TABLE_PREFIX . 'jsonld_localbusiness_branches' . ' LIKE "domain_id"');
         $hasDomainColumn = $checkDomainColumn->getRows() > 0;
 
         if ($hasDomainColumn && DomainConfig::isMultiDomain()) {
-            $sql->setQuery('SELECT id, branch_name, is_main_branch FROM ' . rex::getTable('jsonld_localbusiness_branches') . ' 
+            $sql->setQuery('SELECT id, branch_name, is_main_branch FROM ' . Core::TABLE_PREFIX . 'jsonld_localbusiness_branches' . ' 
                            WHERE clang_id = ? AND (domain_id = ? OR domain_id IS NULL)
                            AND branch_name IS NOT NULL AND branch_name != "" 
                            AND JSON_UNQUOTE(JSON_EXTRACT(config, "$.name")) IS NOT NULL 
                            AND JSON_UNQUOTE(JSON_EXTRACT(config, "$.name")) != ""
                            ORDER BY is_main_branch DESC, branch_name ASC', [$activeClangId, $activeDomainId]);
         } else {
-            $sql->setQuery('SELECT id, branch_name, is_main_branch FROM ' . rex::getTable('jsonld_localbusiness_branches') . ' 
+            $sql->setQuery('SELECT id, branch_name, is_main_branch FROM ' . Core::TABLE_PREFIX . 'jsonld_localbusiness_branches' . ' 
                            WHERE clang_id = ?
                            AND branch_name IS NOT NULL AND branch_name != "" 
                            AND JSON_UNQUOTE(JSON_EXTRACT(config, "$.name")) IS NOT NULL 
@@ -62,19 +74,19 @@ function getLocalBusinessBranches(): array
 
 // AJAX Handler für Filial-basiertes JSON-LD
 // URL-Parameter extrahieren (für Page-Reload Feature)
-$branchId = rex_request('branch_id', 'int', 0);
+$branchId = Request::request('branch_id', 'int', 0);
 
-if (rex_request('ajax', 'string') === 'update_branch_json') {
+if (Request::request('ajax', 'string') === 'update_branch_json') {
     if (!$csrfToken->isValid()) {
-        rex_response::sendJson(['success' => false, 'error' => 'csrf']);
+        Response::sendJson(['success' => false, 'error' => 'csrf']);
         exit;
     }
-    $articleId = rex_request('article_id', 'int', 0);
-    $branchIdsAjax = jsonld_manager_normalize_branch_ids(rex_post('branch_ids', 'array', []));
+    $articleId = Request::request('article_id', 'int', 0);
+    $branchIdsAjax = jsonld_manager_normalize_branch_ids(Request::post('branch_ids', 'array', []));
     
     if ($articleId > 0) {
         // Branch-Auswahl für diesen Artikel speichern
-        rex_config::set('jsonld_manager', jsonld_manager_article_branch_key($articleId, LanguageConfig::getActiveClangId()), $branchIdsAjax);
+        Config::set('jsonld_manager', jsonld_manager_article_branch_key($articleId, LanguageConfig::getActiveClangId()), $branchIdsAjax);
         
         // JSON-LD mit derselben Ausgabe-Pipeline wie Frontend/Backend-Vorschau generieren.
         $jsonldOutput = JsonLdGenerator::getArticleOutput(
@@ -84,7 +96,7 @@ if (rex_request('ajax', 'string') === 'update_branch_json') {
             LanguageConfig::getActiveClangId()
         );
         
-        rex_response::sendJson([
+        Response::sendJson([
             'success' => true,
             'jsonld' => $jsonldOutput['payload'] ?: [],
             'branch_ids' => $branchIdsAjax
@@ -92,77 +104,77 @@ if (rex_request('ajax', 'string') === 'update_branch_json') {
         exit;
     }
     
-    rex_response::sendJson(['success' => false]);
+    Response::sendJson(['success' => false]);
     exit;
 }
 
 // Ausgewählten Artikel ID aus Request holen (GET oder POST)
-$selectedArticleId = rex_request('article_id', 'int', 0);
+$selectedArticleId = Request::request('article_id', 'int', 0);
 if ($selectedArticleId === 0) {
     // Fallback: aus POST holen (nach Form-Submit)
-    $selectedArticleId = rex_post('article_id', 'int', 0);
+    $selectedArticleId = Request::post('article_id', 'int', 0);
 }
 
 // Branch-Zuordnung bei Page-Reload speichern (wenn URL-Parameter vorhanden)
 if ($branchId > 0 && $selectedArticleId > 0) {
     // Legacy-Kompatibilität für ältere branch_id-Reloads
-    rex_config::set('jsonld_manager', jsonld_manager_article_branch_key($selectedArticleId, $activeClangId), [$branchId]);
+    Config::set('jsonld_manager', jsonld_manager_article_branch_key($selectedArticleId, $activeClangId), [$branchId]);
 }
 
 // Funktion für hierarchische Struktur-Verarbeitung (mit Ebenen)
 /**
- * @param rex_category|null $category
+ * @param Category|null $category
  * @param array<int, array<string, mixed>> $articles
  * @param array<int, int> $addedIds
  */
-function addArticlesFromCategoryHierarchical(?rex_category $category, array &$articles, array &$addedIds = [], int $level = 0, ?rex_category $parentCategory = null): void {
+function addArticlesFromCategoryHierarchical(?Category $category, array &$articles, array &$addedIds = [], int $level = 0, ?Category $parentCategory = null): void {
     // Startartikel der Kategorie hinzufügen (nur wenn noch nicht vorhanden)
-    if ($category && !in_array($category->getId(), $addedIds)) {
+    if ($category && !in_array($category->id, $addedIds)) {
         $articles[] = [
-            'id' => $category->getId(),
-            'name' => $category->getName(),
-            'yrewrite_title' => rex_addon::get('yrewrite')->isAvailable() ? $category->getValue('yrewrite_title') : '',
-            'category' => $parentCategory ? $parentCategory->getName() : 'Hauptebene',
-            'parent_id' => $category->getParentId(),
+            'id' => $category->id,
+            'name' => $category->name,
+            'yrewrite_title' => Addon::exists('yrewrite') ? $category->getValue('yrewrite_title') : '',
+            'category' => $parentCategory ? $parentCategory->name : 'Hauptebene',
+            'parent_id' => $category->parentId,
             'url' => $category->getUrl(),
-            'createdate' => $category->getCreateDate(),
-            'updatedate' => $category->getUpdateDate(),
-            'yrewrite_description' => rex_addon::get('yrewrite')->isAvailable() ? $category->getValue('yrewrite_description') : '',
-            'yrewrite_image' => rex_addon::get('yrewrite')->isAvailable() ? $category->getValue('yrewrite_image') : '',
+            'createdate' => $category->createDate,
+            'updatedate' => $category->updateDate,
+            'yrewrite_description' => Addon::exists('yrewrite') ? $category->getValue('yrewrite_description') : '',
+            'yrewrite_image' => Addon::exists('yrewrite') ? $category->getValue('yrewrite_image') : '',
             'status' => $category->isOnline() ? 'online' : 'offline',
             'level' => $level,
-            'priority' => $category->getPriority()
+            'priority' => $category->priority
         ];
-        $addedIds[] = $category->getId();
+        $addedIds[] = $category->id;
     }
     
     // Normale Artikel der Kategorie hinzufügen (sortiert nach Priorität)
     $categoryArticles = $category ? $category->getArticles() : []; // Alle Artikel, auch offline
     foreach ($categoryArticles as $article) {
-        if (!$article->isStartArticle() && !in_array($article->getId(), $addedIds)) {
+        if (!$article->isStartArticle() && !in_array($article->id, $addedIds)) {
             $articles[] = [
-                'id' => $article->getId(),
-                'name' => $article->getName(),
-                'yrewrite_title' => rex_addon::get('yrewrite')->isAvailable() ? $article->getValue('yrewrite_title') : '',
-                'category' => $category->getName(),
-                'parent_id' => $article->getCategoryId(),
+                'id' => $article->id,
+                'name' => $article->name,
+                'yrewrite_title' => Addon::exists('yrewrite') ? $article->getValue('yrewrite_title') : '',
+                'category' => $category->name,
+                'parent_id' => $article->categoryId,
                 'url' => $article->getUrl(),
-                'createdate' => $article->getCreateDate(),
-                'updatedate' => $article->getUpdateDate(),
-                'yrewrite_description' => rex_addon::get('yrewrite')->isAvailable() ? $article->getValue('yrewrite_description') : '',
-                'yrewrite_image' => rex_addon::get('yrewrite')->isAvailable() ? $article->getValue('yrewrite_image') : '',
+                'createdate' => $article->createDate,
+                'updatedate' => $article->updateDate,
+                'yrewrite_description' => Addon::exists('yrewrite') ? $article->getValue('yrewrite_description') : '',
+                'yrewrite_image' => Addon::exists('yrewrite') ? $article->getValue('yrewrite_image') : '',
                 'status' => $article->isOnline() ? 'online' : 'offline',
                 'level' => $level + 1, // Artikel sind eine Ebene tiefer als ihre Kategorie
-                'priority' => $article->getPriority()
+                'priority' => $article->priority
             ];
-            $addedIds[] = $article->getId();
+            $addedIds[] = $article->id;
         }
     }
     
     // Rekursiv für Unterkategorien (sortiert nach Priorität)
     $subCategories = $category ? $category->getChildren() : [];
-    usort($subCategories, function(rex_category $a, rex_category $b): int {
-        return $a->getPriority() <=> $b->getPriority();
+    usort($subCategories, function(Category $a, Category $b): int {
+        return $a->priority <=> $b->priority;
     });
     
     foreach ($subCategories as $subCategory) {
@@ -172,51 +184,51 @@ function addArticlesFromCategoryHierarchical(?rex_category $category, array &$ar
 
 // Funktion für rekursive Struktur-Verarbeitung
 /**
- * @param rex_category|null $category
+ * @param Category|null $category
  * @param array<int, array<string, mixed>> $articles
  * @param array<int, int> $addedIds
  */
-function addArticlesFromCategory(?rex_category $category, array &$articles, array &$addedIds = []): void {
+function addArticlesFromCategory(?Category $category, array &$articles, array &$addedIds = []): void {
     // Startartikel der Kategorie hinzufügen (nur wenn noch nicht vorhanden)
-    if ($category && !in_array($category->getId(), $addedIds)) {
+    if ($category && !in_array($category->id, $addedIds)) {
         $articles[] = [
-            'id' => $category->getId(),
-            'name' => $category->getName(),
-            'yrewrite_title' => rex_addon::get('yrewrite')->isAvailable() ? $category->getValue('yrewrite_title') : '',
-            'category' => $category->getParent() ? $category->getParent()->getName() : 'Hauptebene',
-            'parent_id' => $category->getParentId(),
+            'id' => $category->id,
+            'name' => $category->name,
+            'yrewrite_title' => Addon::exists('yrewrite') ? $category->getValue('yrewrite_title') : '',
+            'category' => $category->getParent() ? $category->getParent()->name : 'Hauptebene',
+            'parent_id' => $category->parentId,
             'url' => $category->getUrl(),
-            'createdate' => $category->getCreateDate(),
-            'updatedate' => $category->getUpdateDate(),
-            'yrewrite_description' => rex_addon::get('yrewrite')->isAvailable() ? $category->getValue('yrewrite_description') : '',
-            'yrewrite_image' => rex_addon::get('yrewrite')->isAvailable() ? $category->getValue('yrewrite_image') : '',
+            'createdate' => $category->createDate,
+            'updatedate' => $category->updateDate,
+            'yrewrite_description' => Addon::exists('yrewrite') ? $category->getValue('yrewrite_description') : '',
+            'yrewrite_image' => Addon::exists('yrewrite') ? $category->getValue('yrewrite_image') : '',
             'status' => $category->isOnline() ? 'online' : 'offline',
             'level' => 0, // Level hinzufügen für Kompatibilität
-            'priority' => $category->getPriority()
+            'priority' => $category->priority
         ];
-        $addedIds[] = $category->getId();
+        $addedIds[] = $category->id;
     }
     
     // Normale Artikel der Kategorie hinzufügen (nur wenn noch nicht vorhanden)
     $categoryArticles = $category ? $category->getArticles() : []; // Alle Artikel, auch offline
     foreach ($categoryArticles as $article) {
-        if (!$article->isStartArticle() && !in_array($article->getId(), $addedIds)) {
+        if (!$article->isStartArticle() && !in_array($article->id, $addedIds)) {
             $articles[] = [
-                'id' => $article->getId(),
-                'name' => $article->getName(),
-                'yrewrite_title' => rex_addon::get('yrewrite')->isAvailable() ? $article->getValue('yrewrite_title') : '',
-                'category' => $category->getName(),
-                'parent_id' => $article->getCategoryId(),
+                'id' => $article->id,
+                'name' => $article->name,
+                'yrewrite_title' => Addon::exists('yrewrite') ? $article->getValue('yrewrite_title') : '',
+                'category' => $category->name,
+                'parent_id' => $article->categoryId,
                 'url' => $article->getUrl(),
-                'createdate' => $article->getCreateDate(),
-                'updatedate' => $article->getUpdateDate(),
-                'yrewrite_description' => rex_addon::get('yrewrite')->isAvailable() ? $article->getValue('yrewrite_description') : '',
-                'yrewrite_image' => rex_addon::get('yrewrite')->isAvailable() ? $article->getValue('yrewrite_image') : '',
+                'createdate' => $article->createDate,
+                'updatedate' => $article->updateDate,
+                'yrewrite_description' => Addon::exists('yrewrite') ? $article->getValue('yrewrite_description') : '',
+                'yrewrite_image' => Addon::exists('yrewrite') ? $article->getValue('yrewrite_image') : '',
                 'status' => $article->isOnline() ? 'online' : 'offline',
                 'level' => 1, // Level hinzufügen für Kompatibilität
-                'priority' => $article->getPriority()
+                'priority' => $article->priority
             ];
-            $addedIds[] = $article->getId();
+            $addedIds[] = $article->id;
         }
     }
     
@@ -238,35 +250,35 @@ if (DomainConfig::isMultiDomain()) {
         $mountId = isset($activeDomain['mount_id']) ? (int) $activeDomain['mount_id'] : 0;
         
         // Startartikel der Domain hinzufügen
-        $startArticle = rex_article::get($startId);
+        $startArticle = Article::get($startId);
         if ($startArticle) { // Auch offline Artikel
             $articles[] = [
-                'id' => $startArticle->getId(),
-                'name' => $startArticle->getName(),
-                'yrewrite_title' => rex_addon::get('yrewrite')->isAvailable() ? $startArticle->getValue('yrewrite_title') : '',
+                'id' => $startArticle->id,
+                'name' => $startArticle->name,
+                'yrewrite_title' => Addon::exists('yrewrite') ? $startArticle->getValue('yrewrite_title') : '',
                 'category' => 'Domain-Startseite',
                 'parent_id' => 0,
                 'url' => $startArticle->getUrl(),
-                'createdate' => $startArticle->getCreateDate(),
-                'updatedate' => $startArticle->getUpdateDate(),
-                'yrewrite_description' => rex_addon::get('yrewrite')->isAvailable() ? $startArticle->getValue('yrewrite_description') : '',
-                'yrewrite_image' => rex_addon::get('yrewrite')->isAvailable() ? $startArticle->getValue('yrewrite_image') : '',
+                'createdate' => $startArticle->createDate,
+                'updatedate' => $startArticle->updateDate,
+                'yrewrite_description' => Addon::exists('yrewrite') ? $startArticle->getValue('yrewrite_description') : '',
+                'yrewrite_image' => Addon::exists('yrewrite') ? $startArticle->getValue('yrewrite_image') : '',
                 'status' => $startArticle->isOnline() ? 'online' : 'offline',
                 'level' => 0, // Domain-Root-Level
-                'priority' => $startArticle->getPriority()
+                'priority' => $startArticle->priority
             ];
-            $addedIds[] = $startArticle->getId(); // Als bereits hinzugefügt markieren
+            $addedIds[] = $startArticle->id; // Als bereits hinzugefügt markieren
         }
         
         // Unterkategorien der Domain-Startseite laden (hierarchisch)
         if ($mountId > 0) {
-            $startCategory = rex_category::get($mountId);
+            $startCategory = Category::get($mountId);
             if ($startCategory) {
                 addArticlesFromCategoryHierarchical($startCategory, $articles, $addedIds, 0);
             }
         } else {
             // Fallback: Unterkategorien der Startseite (hierarchisch)
-            $startCategory = rex_category::get($startId);
+            $startCategory = Category::get($startId);
             if ($startCategory) {
                 foreach ($startCategory->getChildren() as $category) {
                     addArticlesFromCategoryHierarchical($category, $articles, $addedIds, 1);
@@ -276,33 +288,33 @@ if (DomainConfig::isMultiDomain()) {
     }
 } else {
     // Single-Domain: Alle Root-Kategorien laden (hierarchisch)
-    $categories = rex_category::getRootCategories();
+    $categories = Category::getRootCategories();
     
     // Kategorien nach Priorität sortieren
-    usort($categories, function(rex_category $a, rex_category $b): int {
-        return $a->getPriority() <=> $b->getPriority();
+    usort($categories, function(Category $a, Category $b): int {
+        return $a->priority <=> $b->priority;
     });
     
     // Root-Artikel hinzufügen (ohne Kategorie) - auch offline
-    $rootArticles = rex_article::getRootArticles(); // Auch offline Artikel
+    $rootArticles = Article::getRootArticles(); // Auch offline Artikel
     foreach ($rootArticles as $article) {
-        if (!in_array($article->getId(), $addedIds)) {
+        if (!in_array($article->id, $addedIds)) {
             $articles[] = [
-                'id' => $article->getId(),
-                'name' => $article->getName(),
-                'yrewrite_title' => rex_addon::get('yrewrite')->isAvailable() ? $article->getValue('yrewrite_title') : '',
+                'id' => $article->id,
+                'name' => $article->name,
+                'yrewrite_title' => Addon::exists('yrewrite') ? $article->getValue('yrewrite_title') : '',
                 'category' => 'Hauptebene',
                 'parent_id' => 0,
                 'url' => $article->getUrl(),
-                'createdate' => $article->getCreateDate(),
-                'updatedate' => $article->getUpdateDate(),
-                'yrewrite_description' => rex_addon::get('yrewrite')->isAvailable() ? $article->getValue('yrewrite_description') : '',
-                'yrewrite_image' => rex_addon::get('yrewrite')->isAvailable() ? $article->getValue('yrewrite_image') : '',
+                'createdate' => $article->createDate,
+                'updatedate' => $article->updateDate,
+                'yrewrite_description' => Addon::exists('yrewrite') ? $article->getValue('yrewrite_description') : '',
+                'yrewrite_image' => Addon::exists('yrewrite') ? $article->getValue('yrewrite_image') : '',
                 'status' => $article->isOnline() ? 'online' : 'offline',
                 'level' => 0, // Root-Level
-                'priority' => $article->getPriority()
+                'priority' => $article->priority
             ];
-            $addedIds[] = $article->getId();
+            $addedIds[] = $article->id;
         }
     }
     
@@ -315,8 +327,8 @@ if (DomainConfig::isMultiDomain()) {
 // Nur Artikel listen, deren Template in den Einstellungen für die JSON-LD-Ausgabe aktiv ist
 // (gleiche Prüfung wie im Frontend, siehe Issue #21)
 $articles = array_values(array_filter($articles, static function (array $listed) use ($activeClangId): bool {
-    $articleObject = rex_article::get((int) $listed['id'], $activeClangId);
-    return $articleObject instanceof rex_article && jsonld_is_template_output_allowed($articleObject);
+    $articleObject = Article::get((int) $listed['id'], $activeClangId);
+    return $articleObject instanceof Article && jsonld_is_template_output_allowed($articleObject);
 }));
 
 // Wenn kein Artikel ausgewählt, ersten nehmen
@@ -325,75 +337,75 @@ if ($selectedArticleId === 0 && !empty($articles)) {
 }
 
 // Custom JSON Form-Verarbeitung
-$func = rex_request('func', 'string', '');
+$func = Request::request('func', 'string', '');
 if ($func === 'save_custom_json') {
     if (!$csrfToken->isValid()) {
-        echo rex_view::error('Sicherheitsprüfung fehlgeschlagen (CSRF). Bitte Seite neu laden und erneut speichern.');
+        echo Message::error('Sicherheitsprüfung fehlgeschlagen (CSRF). Bitte Seite neu laden und erneut speichern.');
     } else {
-    $customJson = rex_post('custom_json', 'string', '');
-    $articleId = rex_post('article_id', 'int', 0);
+    $customJson = Request::post('custom_json', 'string', '');
+    $articleId = Request::post('article_id', 'int', 0);
     
     if ($articleId > 0) {
         if (empty(trim($customJson))) {
             // Leeres JSON = Custom JSON löschen
-            rex_config::remove('jsonld_manager', jsonld_manager_custom_json_key($articleId, $activeClangId));
-            echo rex_view::success('Custom JSON wurde entfernt.');
+            Config::remove('jsonld_manager', jsonld_manager_custom_json_key($articleId, $activeClangId));
+            echo Message::success('Custom JSON wurde entfernt.');
         } else {
             // JSON validieren
             json_decode($customJson);
             if (json_last_error() === JSON_ERROR_NONE) {
-                rex_config::set('jsonld_manager', jsonld_manager_custom_json_key($articleId, $activeClangId), $customJson);
-                echo rex_view::success('Custom JSON wurde gespeichert.');
+                Config::set('jsonld_manager', jsonld_manager_custom_json_key($articleId, $activeClangId), $customJson);
+                echo Message::success('Custom JSON wurde gespeichert.');
             } else {
-                echo rex_view::error('JSON-Syntax-Fehler: ' . json_last_error_msg());
+                echo Message::error('JSON-Syntax-Fehler: ' . json_last_error_msg());
             }
         }
     }
     }
 } elseif ($func === 'disable_json') {
     if (!$csrfToken->isValid()) {
-        echo rex_view::error('Sicherheitsprüfung fehlgeschlagen (CSRF). Bitte Seite neu laden und erneut speichern.');
+        echo Message::error('Sicherheitsprüfung fehlgeschlagen (CSRF). Bitte Seite neu laden und erneut speichern.');
     } else {
-    $articleId = rex_post('article_id', 'int', 0);
+    $articleId = Request::post('article_id', 'int', 0);
     
     if ($articleId > 0) {
-        rex_config::set('jsonld_manager', jsonld_manager_disable_json_key($articleId, $activeClangId), true);
-        echo rex_view::success('JSON-LD wurde für diesen Artikel deaktiviert.');
+        Config::set('jsonld_manager', jsonld_manager_disable_json_key($articleId, $activeClangId), true);
+        echo Message::success('JSON-LD wurde für diesen Artikel deaktiviert.');
         // Sicherstellen dass die richtige article_id nach POST verwendet wird
         $selectedArticleId = $articleId;
     }
     }
 } elseif ($func === 'bulk_enable' || $func === 'bulk_disable') {
     if (!$csrfToken->isValid()) {
-        echo rex_view::error('Sicherheitsprüfung fehlgeschlagen (CSRF). Bitte Seite neu laden und erneut speichern.');
+        echo Message::error('Sicherheitsprüfung fehlgeschlagen (CSRF). Bitte Seite neu laden und erneut speichern.');
     } else {
         // Nur Artikel aus der aktuell angezeigten Liste zulassen
         $listedIds = array_map('intval', array_column($articles, 'id'));
-        $bulkIds = array_values(array_intersect(array_map('intval', rex_post('article_ids', 'array', [])), $listedIds));
+        $bulkIds = array_values(array_intersect(array_map('intval', Request::post('article_ids', 'array', [])), $listedIds));
 
         foreach ($bulkIds as $bulkId) {
             if ($func === 'bulk_disable') {
-                rex_config::set('jsonld_manager', jsonld_manager_disable_json_key($bulkId, $activeClangId), true);
+                Config::set('jsonld_manager', jsonld_manager_disable_json_key($bulkId, $activeClangId), true);
             } else {
-                rex_config::remove('jsonld_manager', jsonld_manager_disable_json_key($bulkId, $activeClangId));
+                Config::remove('jsonld_manager', jsonld_manager_disable_json_key($bulkId, $activeClangId));
             }
         }
 
         if ($bulkIds) {
-            echo rex_view::success(count($bulkIds) . ($func === 'bulk_disable' ? ' Artikel deaktiviert.' : ' Artikel aktiviert.'));
+            echo Message::success(count($bulkIds) . ($func === 'bulk_disable' ? ' Artikel deaktiviert.' : ' Artikel aktiviert.'));
         } else {
-            echo rex_view::warning('Keine Artikel ausgewählt.');
+            echo Message::warning('Keine Artikel ausgewählt.');
         }
     }
 } elseif ($func === 'enable_json') {
     if (!$csrfToken->isValid()) {
-        echo rex_view::error('Sicherheitsprüfung fehlgeschlagen (CSRF). Bitte Seite neu laden und erneut speichern.');
+        echo Message::error('Sicherheitsprüfung fehlgeschlagen (CSRF). Bitte Seite neu laden und erneut speichern.');
     } else {
-    $articleId = rex_post('article_id', 'int', 0);
+    $articleId = Request::post('article_id', 'int', 0);
     
     if ($articleId > 0) {
-        rex_config::remove('jsonld_manager', jsonld_manager_disable_json_key($articleId, $activeClangId));
-        echo rex_view::success('JSON-LD wurde für diesen Artikel wieder aktiviert.');
+        Config::remove('jsonld_manager', jsonld_manager_disable_json_key($articleId, $activeClangId));
+        echo Message::success('JSON-LD wurde für diesen Artikel wieder aktiviert.');
         // Sicherstellen dass die richtige article_id nach POST verwendet wird
         $selectedArticleId = $articleId;
     }
@@ -437,9 +449,9 @@ foreach ($articles as $article) {
     if (!empty($assignedBranchIds)) {
         // Prüfen wie viele zugeordnete Standorte keine Hauptstandort sind
         try {
-            $branchSql = rex_sql::factory();
+            $branchSql = Sql::factory();
             $branchSql->setQuery(
-                'SELECT is_main_branch FROM ' . rex::getTable('jsonld_localbusiness_branches') . ' WHERE id IN (' . implode(',', array_fill(0, count($assignedBranchIds), '?')) . ') AND clang_id = ?',
+                'SELECT is_main_branch FROM ' . Core::TABLE_PREFIX . 'jsonld_localbusiness_branches' . ' WHERE id IN (' . implode(',', array_fill(0, count($assignedBranchIds), '?')) . ') AND clang_id = ?',
                 array_merge($assignedBranchIds, [$activeClangId])
             );
             while ($branchSql->hasNext()) {
@@ -476,8 +488,8 @@ foreach ($articles as $article) {
         }
     }
     
-    $articleListRows .= '<tr class="article-row' . ($isActive ? ' active' : '') . ($isJsonDisabled ? ' article-json-disabled' : '') . $levelClass . '" onclick="window.location.href=\'?page=jsonld_manager/article&clang=' . (int) $activeClangId . '&article_id=' . $article['id'] . '\'">
-                            <td class="article-select" onclick="event.stopPropagation();"><input type="checkbox" form="jsonld-bulk-form" name="article_ids[]" value="' . (int) $article['id'] . '" aria-label="Artikel ' . (int) $article['id'] . ' auswählen"></td>
+    $articleListRows .= '<tr class="article-row' . ($isActive ? ' active' : '') . ($isJsonDisabled ? ' article-json-disabled' : '') . $levelClass . '" data-jsonld-href="' . escape(Url::backendPage('jsonld_manager/article', ['clang' => $activeClangId, 'article_id' => $article['id']])) . '">
+                            <td class="article-select"><input type="checkbox" form="jsonld-bulk-form" name="article_ids[]" value="' . (int) $article['id'] . '" aria-label="Artikel ' . (int) $article['id'] . ' auswählen"></td>
                             <td>
                                 <span class="article-name">' . $indent . htmlspecialchars($article['yrewrite_title'] ?: $article['name']) . '</span>
                                 <span class="article-path">' . $indent . '[ID: ' . (int) $article['id'] . '] ' . htmlspecialchars($articlePath) . '</span>
@@ -541,7 +553,7 @@ $content = LanguageConfig::renderClangTabs($activeClangId) . '
                 <h1 class="panel-title">Artikel auswählen (' . count($articles) . ')</h1>
             </header>
             <div class="panel-body">
-                <form id="jsonld-bulk-form" method="post" class="jsonld-bulk-actions" style="display: none;">
+                <form id="jsonld-bulk-form" method="post" class="jsonld-bulk-actions" hidden>
                     ' . $csrfTokenField . '
                     <button type="submit" name="func" value="bulk_enable" class="btn btn-default btn-sm"><i class="fa fa-check"></i> <span class="jsonld-bulk-count"></span> aktivieren</button>
                     <button type="submit" name="func" value="bulk_disable" class="btn btn-default btn-sm"><i class="fa fa-power-off"></i> <span class="jsonld-bulk-count"></span> deaktivieren</button>
@@ -549,7 +561,7 @@ $content = LanguageConfig::renderClangTabs($activeClangId) . '
                 <table class="table table-striped article-table">
                     <thead>
                         <tr>
-                            <th><input type="checkbox" aria-label="Alle auswählen" onclick="jsonldBulkToggleAll(this.checked)"></th>
+                            <th><input type="checkbox" aria-label="Alle auswählen" data-jsonld-call="jsonldBulkToggleAll"></th>
                             <th>Artikel</th>
                             <th class="text-right">Status</th>
                         </tr>
@@ -568,11 +580,11 @@ $content = LanguageConfig::renderClangTabs($activeClangId) . '
             ' . ($selectedArticle ? '
             <div class="json-actions">
                 <!-- Alles rechtsbündig: Buttons oben, Select darunter -->
-                <div style="display: flex; flex-direction: column; align-items: flex-end; margin-bottom: 15px; gap: 10px;">
+                <div class="jsonld-x1">
                     <!-- Buttons rechtsbündig -->
-                    <div style="display: flex; align-items: center; gap: 10px;">
+                    <div class="jsonld-x2">
                         ' . ($isJsonDisabled ? '
-                        <form method="post" style="display: inline;">
+                        <form class="jsonld-x3" method="post">
                             ' . $csrfTokenField . '
                             <input type="hidden" name="func" value="enable_json">
                             <input type="hidden" name="article_id" value="' . $selectedArticleId . '">
@@ -581,7 +593,7 @@ $content = LanguageConfig::renderClangTabs($activeClangId) . '
                                 <i class="fa fa-check"></i> JSON aktivieren
                             </button>
                         </form>' : '
-                        <form method="post" style="display: inline;">
+                        <form class="jsonld-x3" method="post">
                             ' . $csrfTokenField . '
                             <input type="hidden" name="func" value="disable_json">
                             <input type="hidden" name="article_id" value="' . $selectedArticleId . '">
@@ -592,11 +604,10 @@ $content = LanguageConfig::renderClangTabs($activeClangId) . '
                         </form>') . '
                         <button type="button" 
                                 class="btn btn-warning" 
-                                onclick="toggleCustomJsonEditor()">
+                                data-jsonld-call="toggleCustomJsonEditor">
                             <i class="fa fa-sliders"></i> Custom JSON ' . ($isCustomJson ? '✓' : '') . '
                         </button>
-                        <a href="https://search.google.com/test/rich-results?url="
-                           onclick="this.href += encodeURIComponent(\'' . DomainConfig::getSafeArticleUrl($selectedArticleId, $activeClangId) . '\')"
+                        <a href="https://search.google.com/test/rich-results?url=' . rawurlencode(DomainConfig::getSafeArticleUrl($selectedArticleId, $activeClangId)) . '"
                            target="_blank" 
                            class="btn btn-primary">
                             <i class="fa fa-external-link"></i> Google Rich Results Test
@@ -619,33 +630,33 @@ $content = LanguageConfig::renderClangTabs($activeClangId) . '
                                 $selected = in_array($branch['id'], $effectiveBranchIds) ? ' selected' : '';
                                 $branchOptions .= '<option value="' . $branch['id'] . '" data-is-main="' . ($branch['is_main'] ? '1' : '0') . '"' . $selected . '>' . htmlspecialchars($branch['name']) . $isMain . '</option>';
                             }
-                            return '<div style="text-align: right;">
-                                        <label for="branch-selector" style="display: block; margin: 0 0 5px; font-weight: bold;">LocalBusiness-Standorte für diesen Artikel:</label>
-                                        <div style="display: flex; align-items: center; justify-content: flex-end; gap: 8px;">
+                            return '<div class="jsonld-x4">
+                                        <label class="jsonld-x5" for="branch-selector">LocalBusiness-Standorte für diesen Artikel:</label>
+                                        <div class="jsonld-x6">
                                             <select id="branch-selector" class="form-control selectpicker" data-live-search="true" data-size="10" multiple>
                                             ' . $branchOptions . '
                                             </select>
-                                            <button type="button" class="btn btn-success btn-sm" id="branch-save-button" onclick="saveBranchSelection()">
+                                            <button type="button" class="btn btn-success btn-sm" id="branch-save-button" data-jsonld-call="saveBranchSelection">
                                                 Speichern
                                             </button>
                                         </div>
-                                        <small class="help-block" style="margin: 5px 0 0;">Artikel links auswählen, hier einen oder mehrere Standorte wählen und speichern.</small>
+                                        <small class="jsonld-x7 help-block">Artikel links auswählen, hier einen oder mehrere Standorte wählen und speichern.</small>
                                     </div>';
                         }
                         if (count($branches) === 1) {
-                            return '<div class="text-muted" style="font-size: 12px;">Der einzige verfügbare LocalBusiness-Standort wird automatisch verwendet.</div>';
+                            return '<div class="jsonld-x8 text-muted">Der einzige verfügbare LocalBusiness-Standort wird automatisch verwendet.</div>';
                         }
                         return '';
                     })() . '
                 </div>
             </div>
             ' . ($isCustomJson ? '
-            <div class="alert alert-warning" style="padding: 8px 12px; margin-bottom: 15px;">
+            <div class="jsonld-x9 alert alert-warning">
                 <strong><i class="fa fa-exclamation-triangle"></i> Custom JSON aktiv:</strong> 
                 Ihr eigenes JSON überschreibt die automatische Generierung.
             </div>' : '') . '
             ' . ($isJsonDisabled ? '
-            <div class="alert alert-danger" style="padding: 8px 12px; margin-bottom: 15px;">
+            <div class="jsonld-x9 alert alert-danger">
                 <strong><i class="fa fa-ban"></i> JSON-LD deaktiviert:</strong> 
                 Für diesen Artikel wird kein JSON-LD ausgegeben.
             </div>' : '') . '
@@ -653,11 +664,11 @@ $content = LanguageConfig::renderClangTabs($activeClangId) . '
             <!-- JSON-LD Output -->
             ' . '
             <!-- Custom JSON Editor (initially hidden) -->
-            <div id="custom-json-editor" style="display: none; margin-bottom: 15px;">
+            <div hidden id="custom-json-editor">
                 <div class="panel panel-warning">
                     <div class="panel-heading">
                         <strong>Custom JSON-LD Override</strong>
-                        <button type="button" class="close" onclick="toggleCustomJsonEditor()" style="float: right;">×</button>
+                        <button type="button" class="jsonld-x11 close" data-jsonld-call="toggleCustomJsonEditor">×</button>
                     </div>
                     <div class="panel-body">
                         ' . ($isJsonDisabled ? '
@@ -669,13 +680,13 @@ $content = LanguageConfig::renderClangTabs($activeClangId) . '
                             <input type="hidden" name="domain_id" value="' . $activeDomainId . '">
                             <textarea name="custom_json" 
                                       id="custom-json-textarea" 
-                                      class="form-control" 
+                                      class="jsonld-x12 form-control" 
                                       rows="8" 
                                       placeholder="Geben Sie hier Ihr eigenes JSON-LD ein..."
-                                      style="font-family: Monaco, Menlo, monospace; font-size: 12px;">' . htmlspecialchars($customJsonRaw) . '</textarea>
-                            <div style="margin-top: 10px; text-align: right;">
-                                <button type="button" class="btn btn-default btn-sm" onclick="toggleCustomJsonEditor()">Abbrechen</button>
-                                ' . ($isCustomJson ? '<button type="button" class="btn btn-danger btn-sm" onclick="deleteCustomJson()">Löschen</button>' : '') . '
+                                     >' . htmlspecialchars($customJsonRaw) . '</textarea>
+                            <div class="jsonld-x13">
+                                <button type="button" class="btn btn-default btn-sm" data-jsonld-call="toggleCustomJsonEditor">Abbrechen</button>
+                                ' . ($isCustomJson ? '<button type="button" class="btn btn-danger btn-sm" data-jsonld-call="deleteCustomJson">Löschen</button>' : '') . '
                                 <button type="submit" class="btn btn-warning btn-sm">Speichern</button>
                             </div>
                         </form>') . '
@@ -690,13 +701,14 @@ $content = LanguageConfig::renderClangTabs($activeClangId) . '
 </div>
 <!-- Ende der Bootstrap Row -->
 
-<script>
+' . Ui::scriptTag() . '
 function jsonldBulkUpdate() {
     var n = document.querySelectorAll(".article-select input:checked").length;
-    document.getElementById("jsonld-bulk-form").style.display = n > 0 ? "" : "none";
+    document.getElementById("jsonld-bulk-form").hidden = n === 0;
     document.querySelectorAll(".jsonld-bulk-count").forEach(function (el) { el.textContent = n; });
 }
-function jsonldBulkToggleAll(checked) {
+function jsonldBulkToggleAll(box) {
+    var checked = box.checked;
     document.querySelectorAll(".article-select input").forEach(function (c) { c.checked = checked; });
     jsonldBulkUpdate();
 }
@@ -704,12 +716,9 @@ document.querySelectorAll(".article-select input").forEach(function (c) { c.addE
 
 function toggleCustomJsonEditor() {
     var editor = document.getElementById("custom-json-editor");
-    if (editor.style.display === "none") {
-        editor.style.display = "block";
-        // Fokus auf Textarea
+    editor.hidden = !editor.hidden;
+    if (!editor.hidden) {
         document.getElementById("custom-json-textarea").focus();
-    } else {
-        editor.style.display = "none";
     }
 }
 
@@ -729,7 +738,7 @@ function saveBranchSelection() {
     
     if (articleId > 0) {
         const formData = new FormData();
-        const csrfField = document.querySelector("input[name=\"' . rex_csrf_token::PARAM . '\"]");
+        const csrfField = document.querySelector("input[name=\"' . CsrfToken::PARAM . '\"]");
 
         if (csrfField) {
             formData.append(csrfField.name, csrfField.value);
@@ -880,7 +889,4 @@ document.addEventListener("DOMContentLoaded", function() {
 </script>' : '') . '';
 
 // Fragment mit Section-Header erzeugen
-$fragment = new rex_fragment();
-$fragment->setVar('title', 'Artikel', false);
-$fragment->setVar('body', $content, false);
-echo $fragment->parse('core/page/section.php');
+echo Ui::section('Artikel', $content);

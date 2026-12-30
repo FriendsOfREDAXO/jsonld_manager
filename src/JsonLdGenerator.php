@@ -2,19 +2,22 @@
 
 namespace FriendsOfRedaxo\JsonLdManager;
 
-use rex_article;
+use Redaxo\Core\Addon\Addon;
+use Redaxo\Core\Config;
+use Redaxo\Core\Content\Article;
+use Redaxo\Core\Content\Category;
+use Redaxo\Core\Core;
+use Redaxo\Core\Database\Sql;
+use Redaxo\Core\Filesystem\Url;
+use Redaxo\Core\Http\Request;
+use Redaxo\Core\Language\Language;
+use Redaxo\Core\Log\Logger;
+use Redaxo\Core\MediaPool\Media;
+use Yakamara\YRewrite\YRewrite;
+
 use Exception;
-use rex;
 use RuntimeException;
-use rex_config;
-use rex_sql;
-use rex_clang;
-use rex_addon;
-use rex_category;
-use rex_yrewrite;
-use rex_url;
-use rex_yform_manager_dataset;
-use Url\Url;
+use Url\Url as AddonUrl;
 
 /**
  * JSON-LD Generator - Zentrale Klasse für Backend und Frontend
@@ -64,7 +67,7 @@ class JsonLdGenerator
             'error' => null,
         ];
 
-        if ($articleId <= 0 || !rex_article::get($articleId, $effectiveClangId)) {
+        if ($articleId <= 0 || !Article::get($articleId, $effectiveClangId)) {
             return $output;
         }
 
@@ -140,7 +143,7 @@ class JsonLdGenerator
 
 
         if ($output['disabled'] || $output['json'] === '') {
-            if ($output['error'] && rex::isDebugMode()) {
+            if ($output['error'] && Core::isDevMode()) {
                 return '<!-- JSON-LD Error: ' . htmlspecialchars($output['error'], ENT_QUOTES) . ' -->' . "\n";
             }
             return '';
@@ -260,12 +263,12 @@ class JsonLdGenerator
 
     public static function isArticleJsonDisabled(int $articleId, mixed $clangId = null): bool
     {
-        return (bool) rex_config::get('jsonld_manager', self::getDisableJsonKey($articleId, $clangId), false);
+        return (bool) Config::get('jsonld_manager', self::getDisableJsonKey($articleId, $clangId), false);
     }
 
     public static function getCustomJson(int $articleId, mixed $clangId = null): string
     {
-        return (string) rex_config::get('jsonld_manager', self::getCustomJsonKey($articleId, $clangId), '');
+        return (string) Config::get('jsonld_manager', self::getCustomJsonKey($articleId, $clangId), '');
     }
 
     public static function hasCustomJson(int $articleId, mixed $clangId = null): bool
@@ -277,23 +280,23 @@ class JsonLdGenerator
     public static function getArticleBranchIds(int $articleId, mixed $clangId = null): array
     {
         $clangId = self::normalizeClangId($clangId);
-        $branchIds = self::normalizeBranchIds(rex_config::get('jsonld_manager', self::getArticleBranchKey($articleId, $clangId), []));
+        $branchIds = self::normalizeBranchIds(Config::get('jsonld_manager', self::getArticleBranchKey($articleId, $clangId), []));
         if (!empty($branchIds)) {
             return $branchIds;
         }
 
         try {
-            $sql = rex_sql::factory();
+            $sql = Sql::factory();
             $clangCandidates = array_values(array_unique(array_filter([
                 (int) $clangId,
-                (int) rex_clang::getStartId(),
+                (int) Language::getStartId(),
             ], static function (int $id): bool {
                 return $id > 0;
             })));
 
             foreach ($clangCandidates as $candidateClangId) {
                 $sql->setQuery(
-                    'SELECT config FROM ' . rex::getTable('jsonld_schemas') . ' WHERE article_id = ? AND clang_id = ? AND schema_type = "WebPage" AND active = 1 LIMIT 1',
+                    'SELECT config FROM ' . Core::TABLE_PREFIX . 'jsonld_schemas' . ' WHERE article_id = ? AND clang_id = ? AND schema_type = "WebPage" AND active = 1 LIMIT 1',
                     [(int) $articleId, (int) $candidateClangId]
                 );
 
@@ -357,10 +360,10 @@ class JsonLdGenerator
         
         $jsonLdItems = [];
         $effectiveClangId = self::normalizeClangId($clangId);
-        $currentArticle = rex_article::get($articleId, $effectiveClangId);
+        $currentArticle = Article::get($articleId, $effectiveClangId);
         if (!$currentArticle) return [];
         
-        $addon = rex_addon::get('jsonld_manager');
+        $addon = Addon::require('jsonld_manager');
         
         // Konfigurationen laden
         $websiteConfig = self::getGlobalSchemaConfig($addon, 'website_schema', $effectiveClangId, []);
@@ -406,7 +409,7 @@ class JsonLdGenerator
             $organizationSchema = [
                 '@context' => 'https://schema.org',
                 '@type' => 'Organization',
-                '@id' => rtrim(rex::getServer(), '/') . '/#organization',
+                '@id' => rtrim(Url::absoluteBase(), '/') . '/#organization',
                 'name' => $organizationConfig['name']
             ];
             
@@ -456,14 +459,14 @@ class JsonLdGenerator
         
         // 2. WebSite Schema (Website der Organisation)
         if (!empty($websiteConfig['name'])) {
-            $websiteClang = rex_clang::get($effectiveClangId);
+            $websiteClang = Language::get($effectiveClangId);
             $websiteSchema = [
                 '@context' => 'https://schema.org',
                 '@type' => 'WebSite',
                 '@id' => self::getWebsiteUrl() . '/#website',
                 'name' => $websiteConfig['name'],
                 'url' => self::getWebsiteUrl() . '/',
-                'inLanguage' => $websiteClang ? $websiteClang->getCode() : 'de'
+                'inLanguage' => $websiteClang ? $websiteClang->code : 'de'
             ];
             
             if (!empty($websiteConfig['description'])) {
@@ -488,7 +491,7 @@ class JsonLdGenerator
             // Verbindung zur Organization
             if (!empty($organizationConfig['name'])) {
                 $websiteSchema['publisher'] = [
-                    '@id' => rtrim(rex::getServer(), '/') . '/#organization'
+                    '@id' => rtrim(Url::absoluteBase(), '/') . '/#organization'
                 ];
             }
 
@@ -534,7 +537,7 @@ class JsonLdGenerator
             // Verbindung zur Organization (falls vorhanden)
             if (!empty($organizationConfig['name'])) {
                 $personSchema['worksFor'] = [
-                    '@id' => rtrim(rex::getServer(), '/') . '/#organization',
+                    '@id' => rtrim(Url::absoluteBase(), '/') . '/#organization',
                 ];
             }
 
@@ -558,7 +561,7 @@ class JsonLdGenerator
                 self::debugLog('DYNAMIC URL CHECK', [
                     'dynamic_mapping_found' => $dynamicUrlMapping !== null,
                     'current_url' => $_SERVER['REQUEST_URI'] ?? 'unknown',
-                    'url_addon_available' => rex_addon::get('url')->isAvailable()
+                    'url_addon_available' => Addon::exists('url')
                 ]);
             }
             
@@ -582,12 +585,12 @@ class JsonLdGenerator
                 }
             } else {
                 // Standard WebPage Schema
-                $webpageClang = rex_clang::get($effectiveClangId);
+                $webpageClang = Language::get($effectiveClangId);
                 $webPageSchema = [
                     '@context' => 'https://schema.org',
                     '@type' => 'WebPage',
                     'url' => self::getArticleUrl($articleId),
-                    'inLanguage' => $webpageClang ? $webpageClang->getCode() : 'de'
+                    'inLanguage' => $webpageClang ? $webpageClang->code : 'de'
                 ];
                 
                 // Name aus Konfiguration
@@ -603,7 +606,7 @@ class JsonLdGenerator
             
             if (empty($webPageName)) {
                 if ($fallbackNameField === 'name') {
-                    $webPageName = $currentArticle->getName();
+                    $webPageName = $currentArticle->name;
                 } else {
                     $webPageName = (string) $currentArticle->getValue($fallbackNameField);
                 }
@@ -633,14 +636,14 @@ class JsonLdGenerator
             if ($articleConfig['include_ispartof'] && !empty($websiteConfig['name'])) {
                 $webPageSchema['isPartOf'] = [
                     '@type' => 'WebSite',
-                    '@id' => rtrim(rex::getServer(), '/') . '/#website'
+                    '@id' => rtrim(Url::absoluteBase(), '/') . '/#website'
                 ];
             }
             
             // about (Verbindung zur Organization)
             if ($articleConfig['include_about'] && !empty($organizationConfig['name'])) {
                 $webPageSchema['about'] = [
-                    '@id' => rtrim(rex::getServer(), '/') . '/#organization'
+                    '@id' => rtrim(Url::absoluteBase(), '/') . '/#organization'
                 ];
             }
             
@@ -735,7 +738,7 @@ class JsonLdGenerator
         // 5. BreadcrumbList Schema (Navigation)
         $breadcrumbs = [];
         $position = 1;
-        $startArticleId = rex_article::getSiteStartArticleId();
+        $startArticleId = Article::getSiteStartArticleId();
         
         // Startseite immer als erstes Element; Name = Startartikel in der aktuellen Sprache (#27)
         // Optional je Sprache einstellbare Bezeichnung (WebSite-Einstellungen); leer = Standardverhalten
@@ -751,7 +754,7 @@ class JsonLdGenerator
         ];
         
         // Nur wenn NICHT auf Startseite: weitere Breadcrumb-Elemente hinzufügen
-        if ($currentArticle->getId() !== $startArticleId) {
+        if ($currentArticle->id !== $startArticleId) {
             // Kategorien
             $currentCat = $currentArticle->getCategory();
             $categories = [];
@@ -759,36 +762,36 @@ class JsonLdGenerator
             // Vom yrewrite_scheme-AddOn ausgeschlossene Kategorien gehören nicht in
             // die Breadcrumb-Navigation (z. B. rein strukturelle Sammel-Kategorien). (#15)
             $excludedCategories = [];
-            if (rex_addon::get('yrewrite_scheme')->isAvailable()) {
-                $excludedCategories = (array) rex_config::get('yrewrite_scheme', 'excluded_categories', []);
+            if (Addon::exists('yrewrite_scheme')) {
+                $excludedCategories = (array) Config::get('yrewrite_scheme', 'excluded_categories', []);
             }
 
             // Mount-Kategorie der aktuellen YRewrite-Domain samt Eltern überspringen:
             // Sie kommt in den URLs nicht vor und wird im Frontend nicht verlinkt.
-            if (rex_addon::get('yrewrite')->isAvailable()) {
-                $domain = rex_yrewrite::getCurrentDomain();
-                $mount = $domain ? rex_category::get((int) $domain->getMountId()) : null;
+            if (Addon::exists('yrewrite')) {
+                $domain = YRewrite::getCurrentDomain();
+                $mount = $domain ? Category::get((int) $domain->getMountId()) : null;
                 while ($mount) {
-                    $excludedCategories[] = $mount->getId();
+                    $excludedCategories[] = $mount->id;
                     $mount = $mount->getParent();
                 }
             }
 
             while ($currentCat) {
-                if ($currentCat->getId() != $startArticleId
-                    && !in_array($currentCat->getId(), $excludedCategories)) {
+                if ($currentCat->id != $startArticleId
+                    && !in_array($currentCat->id, $excludedCategories)) {
                     array_unshift($categories, $currentCat);
                 }
                 $currentCat = $currentCat->getParent();
             }
             
             foreach ($categories as $cat) {
-                if ($cat->getId() != $currentArticle->getId()) {
+                if ($cat->id != $currentArticle->id) {
                     $breadcrumbs[] = [
                         '@type' => 'ListItem',
                         'position' => $position++,
-                        'name' => $cat->getName(),
-                        'item' => self::getArticleUrl($cat->getId())
+                        'name' => $cat->name,
+                        'item' => self::getArticleUrl($cat->id)
                     ];
                 }
             }
@@ -797,8 +800,8 @@ class JsonLdGenerator
             $breadcrumbs[] = [
                 '@type' => 'ListItem',
                 'position' => $position,
-                'name' => $currentArticle->getName(),
-                'item' => self::getArticleUrl($currentArticle->getId())
+                'name' => $currentArticle->name,
+                'item' => self::getArticleUrl($currentArticle->id)
             ];
         }
         
@@ -831,11 +834,11 @@ class JsonLdGenerator
     /** @param array<string, mixed> $data */
     private static function debugLog(string $message, array $data = []): void
     {
-        if (!rex::isDebugMode()) {
+        if (!Core::isDevMode()) {
             return;
         }
 
-        \rex_logger::factory()->log(\Psr\Log\LogLevel::DEBUG, $message, [
+        Logger::factory()->log(\Psr\Log\LogLevel::DEBUG, $message, [
             'jsonld_data' => json_encode($data, JSON_UNESCAPED_UNICODE),
         ]);
     }
@@ -887,7 +890,7 @@ class JsonLdGenerator
     private static function normalizeClangId(mixed $clangId = null): int
     {
         $clangId = $clangId !== null ? (int) $clangId : 0;
-        return $clangId > 0 ? $clangId : (int) rex_clang::getCurrentId();
+        return $clangId > 0 ? $clangId : (int) Language::getCurrentId();
     }
 
     /** @return array<int, int> */
@@ -895,10 +898,10 @@ class JsonLdGenerator
     {
         try {
             [$domainWhere, $domainParams] = self::getBranchDomainCondition();
-            $sql = rex_sql::factory();
+            $sql = Sql::factory();
 
             $sql->setQuery(
-                'SELECT id FROM ' . rex::getTable('jsonld_localbusiness_branches') . '
+                'SELECT id FROM ' . Core::TABLE_PREFIX . 'jsonld_localbusiness_branches' . '
                  WHERE clang_id = ?' . $domainWhere . '
                  ORDER BY is_main_branch DESC, sort_order ASC, id ASC
                  LIMIT 1',
@@ -920,15 +923,15 @@ class JsonLdGenerator
      */
     public static function getDefaultBreadcrumbHomeName(int $clangId): string
     {
-        $clang = rex_clang::get($clangId);
-        return ($clang && str_starts_with(strtolower((string) $clang->getCode()), 'de')) ? 'Startseite' : 'Home';
+        $clang = Language::get($clangId);
+        return ($clang && str_starts_with(strtolower((string) $clang->code), 'de')) ? 'Startseite' : 'Home';
     }
 
     /**
      * @param array<string, mixed> $default
      * @return array<string, mixed>
      */
-    private static function getGlobalSchemaConfig(\rex_addon_interface $addon, string $baseKey, int $clangId, array $default = []): array
+    private static function getGlobalSchemaConfig(Addon $addon, string $baseKey, int $clangId, array $default = []): array
     {
         if (class_exists(__NAMESPACE__ . '\\DomainConfig') && DomainConfig::isMultiDomain()) {
             $configKey = $baseKey . '_domain_' . DomainConfig::getActiveDomainId() . '_clang_' . $clangId;
@@ -949,7 +952,7 @@ class JsonLdGenerator
         if (
             class_exists(__NAMESPACE__ . '\\DomainConfig')
             && DomainConfig::isMultiDomain()
-            && self::tableHasColumn(rex::getTable('jsonld_localbusiness_branches'), 'domain_id')
+            && self::tableHasColumn(Core::TABLE_PREFIX . 'jsonld_localbusiness_branches', 'domain_id')
         ) {
             return [' AND (domain_id = ? OR domain_id IS NULL)', [(int) DomainConfig::getActiveDomainId()]];
         }
@@ -966,7 +969,7 @@ class JsonLdGenerator
         }
 
         try {
-            $sql = rex_sql::factory();
+            $sql = Sql::factory();
             $sql->setQuery('SHOW COLUMNS FROM ' . $table . ' LIKE ?', [$column]);
             $cache[$cacheKey] = $sql->getRows() > 0;
         } catch (Exception $e) {
@@ -1050,8 +1053,8 @@ class JsonLdGenerator
 
         foreach ($branchIds as $singleBranchId) {
             try {
-                $sql = rex_sql::factory();
-                $sql->setQuery('SELECT branch_name, config FROM ' . rex::getTable('jsonld_localbusiness_branches') . ' WHERE id = ? AND clang_id = ?', [$singleBranchId, $clangId]);
+                $sql = Sql::factory();
+                $sql->setQuery('SELECT branch_name, config FROM ' . Core::TABLE_PREFIX . 'jsonld_localbusiness_branches' . ' WHERE id = ? AND clang_id = ?', [$singleBranchId, $clangId]);
                 if ($sql->hasNext()) {
                     $configRaw = $sql->getValue('config');
                     $branchConfig = is_string($configRaw) ? (json_decode($configRaw, true) ?: []) : [];
@@ -1102,7 +1105,7 @@ class JsonLdGenerator
             $localBusinessSchema = [
                 '@context' => 'https://schema.org',
                 '@type' => $type,
-                '@id' => rtrim(rex::getServer(), '/') . '/#localbusiness' . ($branchId ? '_' . $branchId : ''),
+                '@id' => rtrim(Url::absoluteBase(), '/') . '/#localbusiness' . ($branchId ? '_' . $branchId : ''),
                 'name' => $localBusinessConfig['name']
             ];
 
@@ -1230,7 +1233,7 @@ class JsonLdGenerator
                 continue;
             }
 
-            $mediaPath = rex_url::media($file);
+            $mediaPath = Url::media($file);
 
             $imageUrls[] = str_starts_with($mediaPath, 'http') ? $mediaPath : $baseUrl . $mediaPath;
         }
@@ -1263,7 +1266,7 @@ class JsonLdGenerator
             return $file;
         }
 
-        // WICHTIG: rex_url::media() nicht verwenden – liefert im Backend einen
+        // WICHTIG: Url::media() nicht verwenden – liefert im Backend einen
         // relativen Pfad ("../media/…") und ergibt beim Verketten mit der Base-URL
         // die fehlerhafte "…local../media/…"-Ausgabe. Media-Pfad explizit bauen.
         $baseUrl = rtrim(self::getWebsiteUrl(), '/');
@@ -1289,13 +1292,13 @@ class JsonLdGenerator
     private static function getDynamicUrlMapping(int $articleId, int $clangId): ?array
     {
         // URL AddOn verfügbar prüfen
-        if (!rex_addon::get('url')->isAvailable()) {
+        if (!Addon::exists('url')) {
             return null;
         }
         
         try {
             // Direkt über URL AddOn prüfen statt über REQUEST_URI
-            $urlObject = Url::resolveCurrent();
+            $urlObject = AddonUrl::resolveCurrent();
             
             if ($urlObject) {
                 $profileObject = $urlObject->getProfile();
@@ -1306,11 +1309,11 @@ class JsonLdGenerator
                 $profileNamespace = $profileObject->getNamespace();
                 
                 // URL-Profile mit aktiven Mappings laden
-                $sql = rex_sql::factory();
+                $sql = Sql::factory();
                 $profiles = $sql->getArray('
                     SELECT p.*, m.schema_type, m.field_mappings, m.active 
-                    FROM ' . rex::getTable('url_generator_profile') . ' p
-                    INNER JOIN ' . rex::getTable('jsonld_url_profile_mappings') . ' m ON p.id = m.url_profile_id
+                    FROM ' . Core::TABLE_PREFIX . 'url_generator_profile' . ' p
+                    INNER JOIN ' . Core::TABLE_PREFIX . 'jsonld_url_profile_mappings' . ' m ON p.id = m.url_profile_id
                     WHERE m.active = 1 AND p.namespace = ?
                 ', [$profileNamespace]);
                 
@@ -1351,7 +1354,7 @@ class JsonLdGenerator
         
         // Zusätzlich: URL AddOn Methode testen
         try {
-            $urlObject = Url::resolveCurrent();
+            $urlObject = AddonUrl::resolveCurrent();
             if ($urlObject) {
                 $profileObject = $urlObject->getProfile();
                 if (null === $profileObject) {
@@ -1406,9 +1409,9 @@ class JsonLdGenerator
                 '@type' => $schemaType,
                 'url' => self::getDynamicArticleUrl($profile, $articleId),
                 'inLanguage' => (static function () use ($clangId): string {
-                    $clang = rex_clang::get($clangId);
+                    $clang = Language::get($clangId);
 
-                    return $clang ? $clang->getCode() : 'de';
+                    return $clang ? $clang->code : 'de';
                 })(),
             ];
             
@@ -1484,7 +1487,7 @@ class JsonLdGenerator
      */
     private static function buildDynamicMeta(array $profile, mixed $schemaId): array
     {
-        $urlObject = Url::resolveCurrent();
+        $urlObject = AddonUrl::resolveCurrent();
         $meta = [
             'dynamic_profile_id' => (int) ($profile['id'] ?? 0),
             'dynamic_data_id' => $urlObject ? (int) $urlObject->getDatasetId() : 0,
@@ -1509,7 +1512,7 @@ class JsonLdGenerator
     {
         try {
             // Dataset-ID über URL AddOn ermitteln - GENAU WIE IM NEWS-MODUL
-            $urlObject = Url::resolveCurrent();
+            $urlObject = AddonUrl::resolveCurrent();
             
             if ($urlObject) {
                 $datasetId = $urlObject->getDatasetId();
@@ -1519,14 +1522,10 @@ class JsonLdGenerator
                     $tableName = self::getYFormTableName($profile);
                     
                     if ($tableName) {
-                        // WICHTIG: Wie im News-Modul - YForm Manager Dataset verwenden
-                        $dataset = rex_yform_manager_dataset::get($datasetId, $tableName);
-                        
-                        if ($dataset) {
-                            // Dataset zu Array konvertieren für Kompatibilität
-                            $dataArray = $dataset->getData();
-                            return $dataArray;
-                        }
+                        return Sql::factory()->getArray(
+                            'SELECT * FROM ' . Sql::factory()->escapeIdentifier($tableName) . ' WHERE id = ?',
+                            [(int) $datasetId],
+                        )[0] ?? null;
                     }
                 }
             }
@@ -1593,11 +1592,11 @@ class JsonLdGenerator
                 
                 // Fallback: GET-Parameter
                 if (self::isWhitelistedGetParam($valueKey)) {
-                    return \rex_request($valueKey, 'string');
+                    return Request::request($valueKey, 'string');
                 }
                 
                 // Fallback: Artikel-Feld
-                $article = rex_article::get($articleId, $clangId);
+                $article = Article::get($articleId, $clangId);
                 if ($article) {
                     return $article->getValue($valueKey);
                 }
@@ -1625,11 +1624,11 @@ class JsonLdGenerator
             return $value;
         }
 
-        if (rex_addon::get('yrewrite')->isAvailable() && class_exists('rex_yrewrite')) {
-            return \rex_yrewrite::getFullPath('media/' . $value);
+        if (Addon::exists('yrewrite') && class_exists(YRewrite::class)) {
+            return YRewrite::getFullPath('media/' . $value);
         }
 
-        return rex_url::frontend('media/' . $value);
+        return Url::frontend('media/' . $value);
     }
 
     /**
@@ -1674,10 +1673,10 @@ class JsonLdGenerator
     {
         try {
             // Aktuelle URL aus URL AddOn verwenden
-            $urlObject = Url::resolveCurrent();
+            $urlObject = AddonUrl::resolveCurrent();
             
             if ($urlObject) {
-                $requestPath = (string) \rex_server('REQUEST_URI', 'string', '/');
+                $requestPath = (string) Request::server('REQUEST_URI', 'string', '/');
                 $requestPath = '/' . ltrim(parse_url($requestPath, PHP_URL_PATH) ?: '', '/');
                 return self::getWebsiteUrl() . $requestPath;
             }
@@ -1690,13 +1689,13 @@ class JsonLdGenerator
     }
     
     /**
-     * URL für Artikel generieren (rex_getUrl kann je nach YRewrite-Setup relative oder absolute URLs liefern)
+     * URL für Artikel generieren (Url::article kann je nach YRewrite-Setup relative oder absolute URLs liefern)
      */
     private static function getArticleUrl(int $articleId): string
     {
-        $url = \rex_getUrl($articleId);
+        $url = Url::article($articleId);
         
-        // Wenn rex_getUrl bereits absolute URL liefert, direkt verwenden
+        // Wenn Url::article bereits absolute URL liefert, direkt verwenden
         if (strpos($url, 'http') === 0) {
             return $url;
         }
@@ -1707,7 +1706,7 @@ class JsonLdGenerator
 
     private static function isWhitelistedGetParam(string $paramName): bool
     {
-        $whitelist = (array) rex_addon::get('jsonld_manager')->getConfig('whitelist.get_params', []);
+        $whitelist = (array) Addon::require('jsonld_manager')->getConfig('whitelist.get_params', []);
         return in_array($paramName, $whitelist, true);
     }
 
@@ -1717,4 +1716,3 @@ class JsonLdGenerator
     }
 }
 
-\class_alias(__NAMESPACE__ . '\\JsonLdGenerator', 'JsonldManager\\JsonLdGenerator');

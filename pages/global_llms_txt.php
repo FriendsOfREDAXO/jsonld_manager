@@ -1,4 +1,11 @@
 <?php
+
+use FriendsOfRedaxo\JsonLdManager\Ui;
+use Redaxo\Core\Config;
+use Redaxo\Core\Http\Request;
+use Redaxo\Core\Security\CsrfToken;
+use Redaxo\Core\View\Message;
+use Yakamara\YRewrite\YRewrite;
 /**
  * JSON-LD Manager - llms.txt
  *
@@ -9,9 +16,9 @@ use FriendsOfRedaxo\JsonLdManager\DomainConfig;
 use FriendsOfRedaxo\JsonLdManager\LanguageConfig;
 use FriendsOfRedaxo\JsonLdManager\LlmsTxt;
 
-$csrfToken = rex_csrf_token::factory('jsonld_manager_llms_txt');
+$csrfToken = CsrfToken::factory('jsonld_manager_llms_txt');
 $csrfTokenField = $csrfToken->getHiddenField();
-$func = rex_request('func', 'string', '');
+$func = Request::request('func', 'string', '');
 
 $activeDomainId = DomainConfig::getActiveDomainId();
 $supportedClangIds = LlmsTxt::getSupportedClangIds($activeDomainId);
@@ -164,7 +171,7 @@ if (!function_exists('jsonld_manager_llms_detect_executable_code')) {
 
 if ($func === 'download_llms_txt') {
     if (!$csrfToken->isValid()) {
-        $message .= rex_view::error('Sicherheitsprüfung fehlgeschlagen (CSRF). Bitte Seite neu laden.');
+        $message .= Message::error('Sicherheitsprüfung fehlgeschlagen (CSRF). Bitte Seite neu laden.');
     } else {
         $downloadContent = LlmsTxt::getContent($activeDomainId, $activeClangId);
         if (trim($downloadContent) === '') {
@@ -181,60 +188,60 @@ if ($func === 'download_llms_txt') {
 
 if ($func === 'save_llms_txt') {
     if (!$csrfToken->isValid()) {
-        $message .= rex_view::error('Sicherheitsprüfung fehlgeschlagen (CSRF). Bitte Seite neu laden.');
+        $message .= Message::error('Sicherheitsprüfung fehlgeschlagen (CSRF). Bitte Seite neu laden.');
     } else {
-        $llmsContent = rex_post('llms_txt_content', 'string', '');
+        $llmsContent = Request::post('llms_txt_content', 'string', '');
 
         if (trim($llmsContent) === '') {
             try {
                 LlmsTxt::deleteContent($activeDomainId, $activeClangId);
-                rex_config::set('jsonld_manager', $initialTemplateShownConfigKey, true);
-                $message .= rex_view::success('Leerer Inhalt gespeichert. ' . htmlspecialchars($publicPath) . ' antwortet für diese Domain und Sprache mit HTTP 404.');
+                Config::set('jsonld_manager', $initialTemplateShownConfigKey, true);
+                $message .= Message::success('Leerer Inhalt gespeichert. ' . htmlspecialchars($publicPath) . ' antwortet für diese Domain und Sprache mit HTTP 404.');
             } catch (Throwable $e) {
-                $message .= rex_view::error('llms.txt-Inhalt konnte nicht geleert werden: ' . htmlspecialchars($e->getMessage()));
+                $message .= Message::error('llms.txt-Inhalt konnte nicht geleert werden: ' . htmlspecialchars($e->getMessage()));
             }
 
             $llmsContentOverride = '';
         } else {
             $validation = jsonld_manager_llms_validate($llmsContent, $maxLength);
             if (!empty($validation['errors'])) {
-                $message .= rex_view::error(implode('<br>', array_map('htmlspecialchars', $validation['errors'])));
+                $message .= Message::error(implode('<br>', array_map('htmlspecialchars', $validation['errors'])));
             } else {
                 try {
                     LlmsTxt::setContent($activeDomainId, $activeClangId, $llmsContent);
-                    rex_config::set('jsonld_manager', $initialTemplateShownConfigKey, true);
-                    $message .= rex_view::success('llms.txt wurde erfolgreich gespeichert.');
+                    Config::set('jsonld_manager', $initialTemplateShownConfigKey, true);
+                    $message .= Message::success('llms.txt wurde erfolgreich gespeichert.');
                 } catch (Throwable $e) {
-                    $message .= rex_view::error('llms.txt konnte nicht gespeichert werden: ' . htmlspecialchars($e->getMessage()));
+                    $message .= Message::error('llms.txt konnte nicht gespeichert werden: ' . htmlspecialchars($e->getMessage()));
                 }
 
                 if (!empty($validation['warnings'])) {
-                    $message .= rex_view::warning(implode('<br>', array_map('jsonld_manager_llms_format_warning', $validation['warnings'])));
+                    $message .= Message::warning(implode('<br>', array_map('jsonld_manager_llms_format_warning', $validation['warnings'])));
                 }
             }
         }
     }
 } elseif ($func === 'import_llms_txt') {
     if (!$csrfToken->isValid()) {
-        $message .= rex_view::error('Sicherheitsprüfung fehlgeschlagen (CSRF). Bitte Seite neu laden.');
+        $message .= Message::error('Sicherheitsprüfung fehlgeschlagen (CSRF). Bitte Seite neu laden.');
     } else {
         $upload = $_FILES['llms_txt_upload'] ?? null;
 
         if (!is_array($upload) || !array_key_exists('error', $upload)) {
-            $message .= rex_view::warning('Bitte wähle zuerst eine Datei für den Import aus.');
+            $message .= Message::warning('Bitte wähle zuerst eine Datei für den Import aus.');
         } elseif ((int) $upload['error'] !== UPLOAD_ERR_OK) {
-            $message .= rex_view::error('Datei-Upload fehlgeschlagen. Bitte erneut versuchen.');
+            $message .= Message::error('Datei-Upload fehlgeschlagen. Bitte erneut versuchen.');
         } elseif (!isset($upload['size']) || (int) $upload['size'] > $maxUploadBytes) {
-            $message .= rex_view::error('Die Import-Datei ist zu groß. Erlaubt sind maximal ' . $maxUploadBytes . ' Bytes.');
+            $message .= Message::error('Die Import-Datei ist zu groß. Erlaubt sind maximal ' . $maxUploadBytes . ' Bytes.');
         } elseif (!isset($upload['tmp_name']) || !is_uploaded_file((string) $upload['tmp_name'])) {
-            $message .= rex_view::error('Ungültiger Upload erkannt.');
+            $message .= Message::error('Ungültiger Upload erkannt.');
         } elseif (!isset($upload['name']) || !is_string($upload['name'])) {
-            $message .= rex_view::error('Dateiname fehlt oder ist ungültig.');
+            $message .= Message::error('Dateiname fehlt oder ist ungültig.');
         } else {
             $canImport = true;
             $extension = strtolower((string) pathinfo((string) $upload['name'], PATHINFO_EXTENSION));
             if (!in_array($extension, $allowedUploadExtensions, true)) {
-                $message .= rex_view::error('Nur Dateien mit den Endungen .txt oder .md sind erlaubt.');
+                $message .= Message::error('Nur Dateien mit den Endungen .txt oder .md sind erlaubt.');
                 $canImport = false;
             } else {
                 $finfo = finfo_open(FILEINFO_MIME_TYPE);
@@ -244,7 +251,7 @@ if ($func === 'save_llms_txt') {
                 }
 
                 if ($mimeType !== '' && !in_array($mimeType, $allowedUploadMimeTypes, true)) {
-                    $message .= rex_view::error('Ungültiger Dateityp erkannt (' . htmlspecialchars($mimeType) . '). Erlaubt sind nur reine Textdateien (.txt/.md).');
+                    $message .= Message::error('Ungültiger Dateityp erkannt (' . htmlspecialchars($mimeType) . '). Erlaubt sind nur reine Textdateien (.txt/.md).');
                     $canImport = false;
                 }
             }
@@ -254,29 +261,29 @@ if ($func === 'save_llms_txt') {
             } else {
                 $importContentRaw = file_get_contents((string) $upload['tmp_name']);
                 if ($importContentRaw === false) {
-                    $message .= rex_view::error('Die Upload-Datei konnte nicht gelesen werden.');
+                    $message .= Message::error('Die Upload-Datei konnte nicht gelesen werden.');
                 } else {
                     $importContent = preg_replace('/^\xEF\xBB\xBF/', '', (string) $importContentRaw);
                     $securityIssues = jsonld_manager_llms_detect_executable_code((string) $importContent);
 
                     if (!empty($securityIssues)) {
-                        $message .= rex_view::error(implode('<br>', array_map('htmlspecialchars', $securityIssues)));
+                        $message .= Message::error(implode('<br>', array_map('htmlspecialchars', $securityIssues)));
                     } else {
                         $validation = jsonld_manager_llms_validate((string) $importContent, $maxLength);
 
                         if (!empty($validation['errors'])) {
-                            $message .= rex_view::error(implode('<br>', array_map('htmlspecialchars', $validation['errors'])));
+                            $message .= Message::error(implode('<br>', array_map('htmlspecialchars', $validation['errors'])));
                         } else {
                             try {
                                 LlmsTxt::setContent($activeDomainId, $activeClangId, (string) $importContent);
-                                rex_config::set('jsonld_manager', $initialTemplateShownConfigKey, true);
-                                $message .= rex_view::success('llms.txt wurde aus der Upload-Datei importiert.');
+                                Config::set('jsonld_manager', $initialTemplateShownConfigKey, true);
+                                $message .= Message::success('llms.txt wurde aus der Upload-Datei importiert.');
                             } catch (Throwable $e) {
-                                $message .= rex_view::error('Import fehlgeschlagen: ' . htmlspecialchars($e->getMessage()));
+                                $message .= Message::error('Import fehlgeschlagen: ' . htmlspecialchars($e->getMessage()));
                             }
 
                             if (!empty($validation['warnings'])) {
-                                $message .= rex_view::warning(implode('<br>', array_map('jsonld_manager_llms_format_warning', $validation['warnings'])));
+                                $message .= Message::warning(implode('<br>', array_map('jsonld_manager_llms_format_warning', $validation['warnings'])));
                             }
                         }
                     }
@@ -286,11 +293,11 @@ if ($func === 'save_llms_txt') {
     }
 } elseif ($func === 'load_llms_template') {
     if (!$csrfToken->isValid()) {
-        $message .= rex_view::error('Sicherheitsprüfung fehlgeschlagen (CSRF). Bitte Seite neu laden.');
+        $message .= Message::error('Sicherheitsprüfung fehlgeschlagen (CSRF). Bitte Seite neu laden.');
     } else {
         $llmsContentOverride = jsonld_manager_llms_default_template();
-        rex_config::set('jsonld_manager', $initialTemplateShownConfigKey, true);
-        $message .= rex_view::success('Grundstruktur wurde in den Editor geladen. Zum Übernehmen bitte speichern.');
+        Config::set('jsonld_manager', $initialTemplateShownConfigKey, true);
+        $message .= Message::success('Grundstruktur wurde in den Editor geladen. Zum Übernehmen bitte speichern.');
     }
 }
 
@@ -298,7 +305,7 @@ $llmsContent = LlmsTxt::getContent($activeDomainId, $activeClangId);
 
 if (is_string($llmsContentOverride)) {
     $llmsContent = $llmsContentOverride;
-} elseif (trim($llmsContent) === '' && !((bool) rex_config::get('jsonld_manager', $initialTemplateShownConfigKey, false))) {
+} elseif (trim($llmsContent) === '' && !((bool) Config::get('jsonld_manager', $initialTemplateShownConfigKey, false))) {
     $llmsContent = jsonld_manager_llms_default_template();
 }
 
@@ -322,17 +329,17 @@ ob_start();
                     <h1 class="panel-title">llms.txt</h1>
                 </header>
                 <div class="panel-body">
-                    <p class="help-block" style="margin-bottom: 12px;">
+                    <p class="jsonld-x17 help-block">
                         Der Inhalt wird für die aktive Domain und Sprache gespeichert und dort dynamisch unter <code><?= htmlspecialchars($publicPath) ?></code> ausgeliefert.
                     </p>
-                    <p class="help-block" style="margin-bottom: 12px;">
+                    <p class="jsonld-x17 help-block">
                         Zeichen: <?= mb_strlen($llmsContent) ?> / <?= $maxLength ?>
                     </p>
                     <textarea
                         name="llms_txt_content"
-                        class="form-control"
+                        class="jsonld-x18 form-control"
                         rows="28"
-                        style="font-family:monospace; min-height:810px;"
+                       
                         placeholder="# llms.txt&#10;&#10;## Über dieses Projekt&#10;Kurze, klare Beschreibung für KI-Systeme ..."><?= htmlspecialchars($llmsContent) ?></textarea>
                 </div>
             </div>
@@ -390,23 +397,23 @@ ob_start();
                     <h1 class="panel-title">Grundstruktur | Import / Export</h1>
                 </header>
                 <div class="panel-body">
-                    <p class="help-block" style="margin-bottom: 10px;">
+                    <p class="jsonld-x19 help-block">
                         Du kannst die Grundstruktur in den Editor laden, den Inhalt als Datei herunterladen
                         oder eine vorhandene <code>llms.txt</code>/<code>.md</code>-Datei importieren.
                     </p>
-                    <p class="help-block" style="margin-bottom: 10px;">
+                    <p class="jsonld-x19 help-block">
                         Grundstruktur, Import und Export beziehen sich ausschließlich auf die aktuell gewählte Domain und Sprache.
                     </p>
-                    <p class="help-block" style="margin-bottom: 10px;">
+                    <p class="jsonld-x19 help-block">
                         Sicherheitsregeln: nur <code>.txt</code> und <code>.md</code>, keine Skript-/Code-Inhalte,
                         keine ausführbaren Codeblöcke.
                     </p>
-                    <div class="form-group" style="margin-bottom: 10px;">
-                        <label for="llms_txt_upload" class="control-label" style="display:block; margin-bottom: 6px;">Datei importieren</label>
+                    <div class="jsonld-x19 form-group">
+                        <label for="llms_txt_upload" class="jsonld-x20 control-label">Datei importieren</label>
                         <input type="file" id="llms_txt_upload" name="llms_txt_upload" class="form-control" accept=".txt,.md,text/plain,text/markdown">
                         <small class="help-block">Maximal <?= $maxUploadBytes ?> Bytes.</small>
                     </div>
-                    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                    <div class="jsonld-x21">
                         <button type="submit" class="btn btn-default" name="func" value="load_llms_template" form="jsonld-llms-txt-form">Grundstruktur laden</button>
                         <button type="submit" class="btn btn-default" name="func" value="import_llms_txt" form="jsonld-llms-txt-form">Datei importieren</button>
                         <button type="submit" class="btn btn-default" name="func" value="download_llms_txt" form="jsonld-llms-txt-form">Als Datei herunterladen</button>
@@ -416,14 +423,11 @@ ob_start();
         </div>
     </div>
 
-    <div class="rex-form-panel-footer" style="padding: 12px; background: rgba(0,0,0,.28); border-top: 1px solid rgba(255,255,255,.08); display: flex; justify-content: flex-end; align-items: center;">
+    <div class="jsonld-x22 rex-form-panel-footer">
         <button type="submit" class="btn btn-apply" name="func" value="save_llms_txt" form="jsonld-llms-txt-form">Speichern</button>
     </div>
 </form>
 
 <?php
 $content = ob_get_clean();
-$fragment = new rex_fragment();
-$fragment->setVar('title', 'llms.txt', false);
-$fragment->setVar('body', $content, false);
-echo $fragment->parse('core/page/section.php');
+echo Ui::section('llms.txt', $content);

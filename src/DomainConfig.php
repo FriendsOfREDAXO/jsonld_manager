@@ -2,12 +2,21 @@
 
 namespace FriendsOfRedaxo\JsonLdManager;
 
-use rex_addon;
-use rex_sql;
-use rex;
-use rex_sql_exception;
-use rex_yrewrite;
-use rex_url;
+use Redaxo\Core\Addon\Addon;
+use Redaxo\Core\Core;
+use Redaxo\Core\Database\Exception\SqlException;
+use Redaxo\Core\Database\Sql;
+use Redaxo\Core\Filesystem\Url;
+use Redaxo\Core\Http\Request;
+use Redaxo\Core\Http\Session;
+use Redaxo\Core\Language\Language;
+use Redaxo\Core\Translation\I18n;
+use Redaxo\Core\View\Component\SegmentedControl;
+use Redaxo\Core\View\Component\SegmentedControlItem;
+use Yakamara\YRewrite\YRewrite;
+
+
+use function Redaxo\Core\View\escape;
 
 class DomainConfig
 {
@@ -18,15 +27,15 @@ class DomainConfig
     public static function getDomains(): array
     {
         // Prüfen ob YRewrite installiert und aktiv ist
-        if (!rex_addon::get('yrewrite')->isAvailable()) {
+        if (!Addon::exists('yrewrite')) {
             return [];
         }
 
         try {
-            $sql = rex_sql::factory();
-            $sql->setQuery('SELECT id, domain, mount_id, start_id, clang_start FROM ' . rex::getTable('yrewrite_domain') . ' ORDER BY domain ASC');
+            $sql = Sql::factory();
+            $sql->setQuery('SELECT id, domain, mount_id, start_id, clang_start FROM ' . Core::TABLE_PREFIX . 'yrewrite_domain' . ' ORDER BY domain ASC');
             return $sql->getArray();
-        } catch (rex_sql_exception $e) {
+        } catch (SqlException $e) {
             // Fallback wenn Tabelle nicht existiert oder leer ist
             return [];
         }
@@ -40,23 +49,23 @@ class DomainConfig
     public static function getActiveDomainId(): int
     {
         // Prüfe URL-Parameter
-        $requested = \rex_request('domain_id', 'int', 0);
+        $requested = Request::request('domain_id', 'int', 0);
         if ($requested > 0 && self::domainExists($requested)) {
-            if (rex::isBackend()) {
-                \rex_set_session(self::SESSION_KEY, $requested);
+            if (Core::isBackend()) {
+                Session::getAttributes()->set(self::SESSION_KEY, $requested);
             }
             return $requested;
         }
 
         // Frontend: ohne Session arbeiten (verhindert Fehler bei nicht eingeloggten Besuchern)
-        if (!rex::isBackend()) {
+        if (!Core::isBackend()) {
             $currentDomainId = self::getCurrentFrontendDomainId();
             if ($currentDomainId !== null) {
                 return $currentDomainId;
             }
         } else {
             // Backend: Session-Auswahl berücksichtigen
-            $sessionDomainId = (int) \rex_session(self::SESSION_KEY, 'int', 0);
+            $sessionDomainId = (int) Session::getAttributes()->get(self::SESSION_KEY, 0);
             if ($sessionDomainId > 0 && self::domainExists($sessionDomainId)) {
                 return $sessionDomainId;
             }
@@ -66,8 +75,8 @@ class DomainConfig
         $domains = self::getDomains();
         if (!empty($domains)) {
             $fallbackDomainId = (int) $domains[0]['id'];
-            if (rex::isBackend()) {
-                \rex_set_session(self::SESSION_KEY, $fallbackDomainId);
+            if (Core::isBackend()) {
+                Session::getAttributes()->set(self::SESSION_KEY, $fallbackDomainId);
             }
             return $fallbackDomainId;
         }
@@ -82,11 +91,11 @@ class DomainConfig
     public static function getCurrentFrontendDomainId(): ?int
     {
         $domains = self::getDomains();
-        if (!rex_addon::get('yrewrite')->isAvailable() || $domains === []) {
+        if (!Addon::exists('yrewrite') || $domains === []) {
             return 1;
         }
 
-        if (rex::isBackend() || !class_exists('rex_yrewrite')) {
+        if (Core::isBackend() || !class_exists(YRewrite::class)) {
             return null;
         }
 
@@ -111,16 +120,16 @@ class DomainConfig
      */
     public static function getCurrentFrontendDomain(): ?object
     {
-        if (rex::isBackend() || !rex_addon::get('yrewrite')->isAvailable() || !class_exists('rex_yrewrite')) {
+        if (Core::isBackend() || !Addon::exists('yrewrite') || !class_exists(YRewrite::class)) {
             return null;
         }
 
-        $host = rex_yrewrite::getHost();
+        $host = YRewrite::getHost();
         if (!is_string($host) || trim($host) === '') {
             return null;
         }
 
-        $domain = rex_yrewrite::getDomainByName($host);
+        $domain = YRewrite::getDomainByName($host);
         return is_object($domain) ? $domain : null;
     }
 
@@ -144,7 +153,7 @@ class DomainConfig
             }
         }
 
-        return \rex_clang::getStartId();
+        return Language::getStartId();
     }
 
     /** @return array<string, mixed>|null */
@@ -177,87 +186,52 @@ class DomainConfig
 
     public static function domainExists(int $domainId): bool
     {
-        if (!rex_addon::get('yrewrite')->isAvailable()) {
+        if (!Addon::exists('yrewrite')) {
             return false;
         }
 
-        $sql = rex_sql::factory();
+        $sql = Sql::factory();
         try {
-            $sql->setQuery('SELECT id FROM ' . rex::getTable('yrewrite_domain') . ' WHERE id = ?', [$domainId]);
+            $sql->setQuery('SELECT id FROM ' . Core::TABLE_PREFIX . 'yrewrite_domain' . ' WHERE id = ?', [$domainId]);
             return $sql->getRows() > 0;
-        } catch (rex_sql_exception $e) {
+        } catch (SqlException $e) {
             return false;
         }
     }
 
+    /** The switch between the domains, empty with a single domain. */
     public static function renderDomainTabs(int $activeDomainId): string
     {
         if (!self::isMultiDomain()) {
             return '';
         }
 
-        return self::renderDomainSelect($activeDomainId);
-    }
-
-    /**
-     * @deprecated Nicht mehr verwendet - Domain wird automatisch in den Settings verwaltet
-     */
-    public static function renderDomainSelect(int $activeDomainId): string
-    {
-        if (!self::isMultiDomain()) {
-            return '';
-        }
-
-        $options = '';
+        $items = [];
         foreach (self::getDomains() as $domain) {
-            $domainId = (int) $domain['id'];
-            $selected = $domainId === $activeDomainId ? ' selected' : '';
-            $label = htmlspecialchars((string) $domain['domain']);
-            $options .= '<option value="' . $domainId . '"' . $selected . '>' . $label . '</option>';
+            $items[] = new SegmentedControlItem(
+                (string) $domain['domain'],
+                Url::currentBackendPage(['domain_id' => (int) $domain['id']]),
+                (int) $domain['id'] === $activeDomainId,
+            );
         }
 
-        $currentUrl = rex_url::currentBackendPage();
-
-        return '
-        <div class="form-group">
-            <label class="col-sm-3 control-label">Domain auswählen</label>
-            <div class="col-sm-9">
-                <select class="form-control" id="jsonld-domain-select" onchange="jsonldChangeDomain(this.value)">
-                    ' . $options . '
-                </select>
-                <small class="help-block">Alle Konfigurationen werden domain-spezifisch verwaltet.</small>
-            </div>
-        </div>
-        <script>
-        function jsonldChangeDomain(domainId) {
-            if (domainId) {
-                var url = "' . $currentUrl . '";
-                var separator = url.indexOf("?") > -1 ? "&" : "?";
-                window.location.href = url + separator + "domain_id=" + domainId;
-            }
-        }
-        </script>';
+        return '<div class="jsonld-switch">' . (string) new SegmentedControl(I18n::rawMsg('jsonld_manager_domain_switch'), $items)->render()
+            . '<p class="jsonld-note">' . I18n::msg('jsonld_manager_domain_note') . '</p></div>';
     }
 
+    /** The active domain for the page title, empty with a single domain. */
     public static function renderDomainDisplay(): string
     {
-        if (!self::isMultiDomain()) {
-            return '';
-        }
+        $activeDomain = self::isMultiDomain() ? self::getActiveDomain() : null;
 
-        $activeDomain = self::getActiveDomain();
-        if (!$activeDomain) {
-            return '';
-        }
-
-        return ' <span style="color: #ffffff; font-size: 1.1em; font-weight: bold;">(' . htmlspecialchars($activeDomain['domain']) . ')</span>';
+        return $activeDomain ? ' <small>(' . escape((string) $activeDomain['domain']) . ')</small>' : '';
     }
 
     public static function getBaseUrl(?int $domainId = null): string
     {
         $domain = null;
 
-        if (rex_addon::get('yrewrite')->isAvailable()) {
+        if (Addon::exists('yrewrite')) {
             $domains = self::getDomains();
 
             if ($domainId !== null) {
@@ -279,7 +253,7 @@ class DomainConfig
             return self::normalizeBaseUrl($domain);
         }
 
-        return rtrim((string) rex::getServer(), '/');
+        return rtrim((string) Url::absoluteBase(), '/');
     }
 
     private static function normalizeBaseUrl(string $domain): string
@@ -296,11 +270,11 @@ class DomainConfig
 
     /**
      * Prüft die "Weiterleitung intern"-Kette (yrewrite_url_type/yrewrite_redirection)
-     * eines Artikels auf Zyklen bzw. übermäßige Länge, BEVOR rex_yrewrite aufgerufen wird.
+     * eines Artikels auf Zyklen bzw. übermäßige Länge, BEVOR YRewrite aufgerufen wird.
      *
-     * Hintergrund: rex_yrewrite::rewrite() löst interne Weiterleitungen rekursiv auf.
+     * Hintergrund: YRewrite::rewrite() löst interne Weiterleitungen rekursiv auf.
      * Zeigt eine Weiterleitungskette (z.B. nach dem Zusammenlegen zweier Domains) wieder
-     * auf sich selbst, läuft rex_yrewrite in eine Endlosrekursion und reißt das PHP
+     * auf sich selbst, läuft YRewrite in eine Endlosrekursion und reißt das PHP
      * Memory-Limit ab (siehe FriendsOfREDAXO/jsonld_manager#16). Diese Prüfung läuft
      * komplett unabhängig von yrewrite und ist durch MAX_REDIRECT_CHAIN hart begrenzt.
      */
@@ -319,12 +293,12 @@ class DomainConfig
             $visited[$key] = true;
 
             try {
-                $sql = rex_sql::factory();
+                $sql = Sql::factory();
                 $sql->setQuery(
-                    'SELECT yrewrite_url_type, yrewrite_redirection FROM ' . rex::getTable('article') . ' WHERE id = ? AND clang_id = ?',
+                    'SELECT yrewrite_url_type, yrewrite_redirection FROM ' . Core::TABLE_PREFIX . 'article_translation WHERE article_id = ? AND language_id = ?',
                     [$currentId, $currentClang]
                 );
-            } catch (rex_sql_exception $e) {
+            } catch (SqlException $e) {
                 // Spalten/Tabelle nicht verfügbar -> keine Aussage möglich, konservativ als sicher werten
                 return true;
             }
@@ -353,24 +327,26 @@ class DomainConfig
     }
 
     /**
-     * Liefert die volle Artikel-URL über rex_yrewrite, sofern die interne
+     * Liefert die volle Artikel-URL über YRewrite, sofern die interne
      * Weiterleitungskette des Artikels als sicher geprüft wurde. Andernfalls
      * wird auf eine einfache article_id-URL zurückgefallen, um eine
-     * Endlosrekursion in rex_yrewrite::rewrite() zu vermeiden.
+     * Endlosrekursion in YRewrite::rewrite() zu vermeiden.
      */
     public static function getSafeArticleUrl(int $articleId, ?int $clangId = null): string
     {
-        $clangId ??= \rex_clang::getStartId();
+        $clangId ??= Language::getStartId();
 
         if (
-            rex_addon::get('yrewrite')->isAvailable()
+            Addon::exists('yrewrite')
             && self::isRedirectChainSafe($articleId, $clangId)
         ) {
-            return \rex_yrewrite::getFullUrlByArticleId($articleId, $clangId);
+            $url = YRewrite::getFullUrlByArticleId($articleId, $clangId);
+
+            // relative without a configured YRewrite domain
+            return str_starts_with($url, '/') ? self::getBaseUrl() . $url : $url;
         }
 
-        return rex_url::frontendController() . '?article_id=' . $articleId;
+        return Url::frontendController() . '?article_id=' . $articleId;
     }
 }
 
-\class_alias(__NAMESPACE__ . '\\DomainConfig', 'JsonldManager\\DomainConfig');
