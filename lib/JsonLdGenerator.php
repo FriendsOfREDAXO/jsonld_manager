@@ -1626,7 +1626,7 @@ class JsonLdGenerator
         }
 
         if (rex_addon::get('yrewrite')->isAvailable() && class_exists('rex_yrewrite')) {
-            return \rex_yrewrite::getFullPath('/media/' . $value);
+            return \rex_yrewrite::getFullPath('media/' . $value);
         }
 
         return rex_url::frontend('media/' . $value);
