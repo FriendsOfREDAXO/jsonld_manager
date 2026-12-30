@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.2.7 (30. Dezember 2026)
+
+### Fixed
+- Update: Das AddOn speichert nach einem Update die neue statt der alten Versionsnummer. Bisher konnte ein späteres Update nötige Änderungen an der Datenbank überspringen.
+
 ## v1.2.6 (30. Dezember 2026)
 
 ### Security
