@@ -58,12 +58,6 @@ function jsonld_manager_copy_language_content(int $sourceClangId, int $targetCla
     $sourcePattern = '/_clang_' . preg_quote((string) $sourceClangId, '/') . '(?=_domain_|$)/';
     $targetPattern = '/_clang_' . preg_quote((string) $targetClangId, '/') . '(?=_domain_|$)/';
 
-    foreach ($allConfig as $key => $_value) {
-        if (preg_match($targetPattern, (string) $key) && rex_config::remove('jsonld_manager', (string) $key)) {
-            $stats['config_removed']++;
-        }
-    }
-
     $branchIdMap = [];
     $branchesTable = rex::getTable('jsonld_localbusiness_branches');
     $branchSql = rex_sql::factory();
@@ -118,6 +112,13 @@ function jsonld_manager_copy_language_content(int $sourceClangId, int $targetCla
         $stats['schemas_copied']++;
     }
 
+    // erst nach den Tabellen: schlägt dort etwas fehl, bleibt die Konfiguration unverändert
+    foreach ($allConfig as $key => $_value) {
+        if (preg_match($targetPattern, (string) $key) && rex_config::remove('jsonld_manager', (string) $key)) {
+            $stats['config_removed']++;
+        }
+    }
+
     foreach ($allConfig as $key => $value) {
         $key = (string) $key;
         if (!preg_match($sourcePattern, $key)) {
@@ -142,7 +143,7 @@ if ($func === 'copy_language_content') {
         $sourceClangId = rex_post('copy_source_clang_id', 'int', 0);
         $targetClangId = rex_post('copy_target_clang_id', 'int', 0);
         try {
-            $copyStats = jsonld_manager_copy_language_content($sourceClangId, $targetClangId);
+            $copyStats = rex_sql::factory()->transactional(static fn (): array => jsonld_manager_copy_language_content($sourceClangId, $targetClangId));
             echo rex_view::success(
                 'Sprache wurde kopiert. ' .
                 'Config entfernt: ' . (int) $copyStats['config_removed'] . ', ' .

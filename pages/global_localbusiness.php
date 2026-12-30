@@ -76,7 +76,7 @@ if ($lbAction === 'create_branch') {
     } else {
     $sql = rex_sql::factory();
     $whereClause = DomainConfig::isMultiDomain() 
-        ? 'WHERE id = ? AND clang_id = ? AND domain_id = ?'
+        ? 'WHERE id = ? AND clang_id = ? AND (domain_id = ? OR domain_id IS NULL)'
         : 'WHERE id = ? AND clang_id = ?';
     $params = DomainConfig::isMultiDomain() 
         ? [$branchId, $activeClangId, $activeDomainId]
@@ -90,7 +90,7 @@ if ($lbAction === 'create_branch') {
             $branchName = $sql->getValue('branch_name');
             $deleteSql = rex_sql::factory();
             $whereClause = DomainConfig::isMultiDomain() 
-                ? 'WHERE id = ? AND clang_id = ? AND domain_id = ?'
+                ? 'WHERE id = ? AND clang_id = ? AND (domain_id = ? OR domain_id IS NULL)'
                 : 'WHERE id = ? AND clang_id = ?';
             $params = DomainConfig::isMultiDomain() 
                 ? [$branchId, $activeClangId, $activeDomainId]

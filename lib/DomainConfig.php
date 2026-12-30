@@ -39,12 +39,10 @@ class DomainConfig
 
     public static function getActiveDomainId(): int
     {
-        // Prüfe URL-Parameter
-        $requested = \rex_request('domain_id', 'int', 0);
+        // Auswahl per URL-Parameter nur im Backend, im Frontend zählt allein die aufgerufene Domain
+        $requested = rex::isBackend() ? \rex_request('domain_id', 'int', 0) : 0;
         if ($requested > 0 && self::domainExists($requested)) {
-            if (rex::isBackend()) {
-                \rex_set_session(self::SESSION_KEY, $requested);
-            }
+            \rex_set_session(self::SESSION_KEY, $requested);
             return $requested;
         }
 

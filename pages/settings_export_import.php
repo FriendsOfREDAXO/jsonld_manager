@@ -28,6 +28,7 @@ $message = '';
 
 const JSONLD_EI_FORMAT = 'jsonld_manager_export';
 const JSONLD_EI_FORMAT_VERSION = 1;
+const JSONLD_EI_NO_DOMAIN = '(ohne Domain)';
 const JSONLD_EI_MAX_UPLOAD_BYTES = 8 * 1024 * 1024; // 8 MB
 
 /** Basis-Keys, die exportiert/importiert werden. */
@@ -262,7 +263,13 @@ function jsonld_ei_apply_import(array $data, array $opts): array
         $targetDomainId = null;
         if ($scope === 'domain' || $scope === 'domain_clang') {
             $host = (string) ($entry['domain_host'] ?? '');
-            $mapped = $domainMap[$host] ?? 'skip';
+            // Quellen ohne YRewrite-Domain haben keinen Host, sie werden als eigene Zeile zugeordnet
+            $mapped = $domainMap[$host !== '' ? $host : JSONLD_EI_NO_DOMAIN]
+                ?? ($host === '' && !DomainConfig::isMultiDomain() ? 'global' : 'skip');
+            // llms.txt gehört immer zu einer Domain, eine globale Fassung wird nirgends ausgeliefert
+            if ($mapped === 'global' && $block === 'llms') {
+                $mapped = (string) DomainConfig::getActiveDomainId();
+            }
             if ($mapped === 'skip' || $mapped === '') {
                 $add('warning', 'Übersprungen: „' . $base . '“ für Domain „' . ($host !== '' ? $host : '?') . '“ (keine Zuordnung).');
                 $stats['config_skipped']++;
@@ -323,6 +330,12 @@ function jsonld_ei_apply_import(array $data, array $opts): array
                 $value['settings']['debug_mode'] = $currentDebug;
                 $add('warning', 'Grundeinstellungen: „Debug-Modus“ wurde nicht übernommen (Ziel-Einstellung bleibt: ' . ($currentDebug ? 'an' : 'aus') . ').');
             }
+        }
+
+        if ($base === 'legacy_meta_raw' && !\FriendsOfRedaxo\JsonLdManager\LegacyMeta::isAllowed((string) (is_scalar($value) ? $value : ''))) {
+            $add('error', 'Übersprungen: „' . $targetKey . '“ enthält unerlaubten Code (PHP, JavaScript oder unsichere HTML-Tags).');
+            $stats['config_skipped']++;
+            continue;
         }
 
         $existed = rex_config::has('jsonld_manager', $targetKey);
@@ -689,6 +702,8 @@ ob_start();
     foreach ($previewData['config'] as $entry) {
         if (!empty($entry['domain_host'])) {
             $usedDomainHosts[(string) $entry['domain_host']] = true;
+        } elseif (in_array($entry['scope'] ?? '', ['domain', 'domain_clang'], true)) {
+            $usedDomainHosts[JSONLD_EI_NO_DOMAIN] = true;
         }
         if (!empty($entry['clang_code'])) {
             $usedClangCodes[(string) $entry['clang_code']] = true;

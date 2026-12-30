@@ -221,9 +221,9 @@ if (!function_exists('jsonld_render')) {
             if (empty($payload)) {
                 $payload = $payloadFallback;
             }
-            $payloadJson = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-            $metaJson = json_encode($meta, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-            $llmsEntryJson = json_encode(jsonld_get_llms_txt_debug_entry(), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            $payloadJson = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG);
+            $metaJson = json_encode($meta, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG);
+            $llmsEntryJson = json_encode(jsonld_get_llms_txt_debug_entry(), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG);
 
             return '<script>(function(){'
                 . 'var jsonldPayload=' . $payloadJson . ';'

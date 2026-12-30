@@ -1,5 +1,19 @@
 # Changelog
 
+## v1.2.6 (30. Dezember 2026)
+
+### Security
+- Debug-Overlay: Script-Tags aus Artikelnamen oder llms.txt werden nicht mehr ausgeführt.
+- Legacy Meta: Der Filter für unerlaubten Code prüft jetzt auch Zeilen, die mit `<meta` beginnen, sowie importierte Daten.
+
+### Fixed
+- llms.txt: „Als Datei herunterladen“ liefert nur den Inhalt der llms.txt und kein Backend-HTML davor.
+- Backend-Vorschau bei mehreren Sprachen: Adressen von WebPage und BreadcrumbList stehen in der gewählten Sprache.
+- Import: llms.txt-Inhalte gehen bei unterschiedlicher Domain-Ausstattung nicht mehr verloren, Angaben ohne Domain lassen sich zuordnen.
+- Mehrere Domains: Standorte ohne Domain-Zuordnung lassen sich löschen. Die Domain ist im Frontend nicht mehr per `?domain_id=` umschaltbar.
+- Sprache kopieren: Schlägt das Kopieren fehl, bleiben die Daten der Zielsprache erhalten.
+- Artikel lassen sich im Backend auch per Tastatur auswählen.
+
 ## v1.2.5 (30. Dezember 2026)
 
 ### Fixed

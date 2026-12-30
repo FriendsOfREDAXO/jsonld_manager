@@ -18,36 +18,7 @@ if ($func === 'save_legacy_meta') {
         echo rex_view::error('Sicherheitsprüfung fehlgeschlagen (CSRF). Bitte Seite neu laden.');
     } else {
         $legacyMeta = rex_post('legacy_meta', 'string', '');
-        // Prüfung auf "bösen" Code, aber Meta-Tags sind immer erlaubt
-        $metaTagPattern = '/^\s*<meta\s/i';
-        $lines = preg_split('/\r?\n/', $legacyMeta);
-        if (!is_array($lines)) {
-            $lines = [];
-        }
-        $badFound = false;
-        foreach ($lines as $line) {
-            $trimmed = trim($line);
-            if ($trimmed === '' || preg_match($metaTagPattern, $trimmed)) {
-                continue; // Meta-Tags und leere Zeilen immer erlauben
-            }
-            $badPatterns = [
-                '/<\s*\?(php)?/i', // PHP-Tags
-                '/<\s*script/i',    // JS-Script-Tag
-                '/javascript:/i',   // JS-URI
-                '/(<|\s)on[a-z]+\s*=/i', // Event-Handler wie onclick, onload (nur als Attribut)
-                '/<\s*iframe/i',    // iframe
-                '/<\s*object/i',    // object
-                '/<\s*embed/i',     // embed
-                '/<\s*applet/i',    // applet
-            ];
-            foreach ($badPatterns as $pattern) {
-                if (preg_match($pattern, $trimmed)) {
-                    $badFound = true;
-                    break 2;
-                }
-            }
-        }
-        if ($badFound) {
+        if (!\FriendsOfRedaxo\JsonLdManager\LegacyMeta::isAllowed($legacyMeta)) {
             echo rex_view::error('Dein Eintrag enthält unerlaubten Code (PHP, JavaScript, Event-Handler oder unsichere HTML-Tags). Bitte nur reine Meta-Tags oder statisches HTML verwenden!');
         } else {
             rex_config::set('jsonld_manager', 'legacy_meta_raw', $legacyMeta);

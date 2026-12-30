@@ -586,7 +586,7 @@ class JsonLdGenerator
                 $webPageSchema = [
                     '@context' => 'https://schema.org',
                     '@type' => 'WebPage',
-                    'url' => self::getArticleUrl($articleId),
+                    'url' => self::getArticleUrl($articleId, $effectiveClangId),
                     'inLanguage' => $webpageClang ? $webpageClang->getCode() : 'de'
                 ];
                 
@@ -747,7 +747,7 @@ class JsonLdGenerator
             '@type' => 'ListItem',
             'position' => $position++,
             'name' => $startName,
-            'item' => self::getArticleUrl($startArticleId)
+            'item' => self::getArticleUrl($startArticleId, $effectiveClangId)
         ];
         
         // Nur wenn NICHT auf Startseite: weitere Breadcrumb-Elemente hinzufügen
@@ -788,7 +788,7 @@ class JsonLdGenerator
                         '@type' => 'ListItem',
                         'position' => $position++,
                         'name' => $cat->getName(),
-                        'item' => self::getArticleUrl($cat->getId())
+                        'item' => self::getArticleUrl($cat->getId(), $effectiveClangId)
                     ];
                 }
             }
@@ -798,7 +798,7 @@ class JsonLdGenerator
                 '@type' => 'ListItem',
                 'position' => $position,
                 'name' => $currentArticle->getName(),
-                'item' => self::getArticleUrl($currentArticle->getId())
+                'item' => self::getArticleUrl($currentArticle->getId(), $effectiveClangId)
             ];
         }
         
@@ -1692,9 +1692,9 @@ class JsonLdGenerator
     /**
      * URL für Artikel generieren (rex_getUrl kann je nach YRewrite-Setup relative oder absolute URLs liefern)
      */
-    private static function getArticleUrl(int $articleId): string
+    private static function getArticleUrl(int $articleId, ?int $clangId = null): string
     {
-        $url = \rex_getUrl($articleId);
+        $url = \rex_getUrl($articleId, $clangId);
         
         // Wenn rex_getUrl bereits absolute URL liefert, direkt verwenden
         if (strpos($url, 'http') === 0) {
