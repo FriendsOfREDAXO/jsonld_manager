@@ -1,5 +1,23 @@
 # Changelog
 
+## v2.0.0-beta.1 (unveröffentlicht)
+
+Erste Version für REDAXO 6. Für REDAXO 5 gilt weiterhin 1.x.
+
+### Changed
+- Benötigt REDAXO 6 und PHP 8.5. Installation über Composer, Datenbanktabellen legt `php bin/console migrate` an.
+- Die Template-Auswahl speichert Template-Keys statt IDs. **Nach dem Umstieg müssen die Templates neu ausgewählt werden**, sonst wird kein JSON-LD ausgegeben.
+- Backend-Seiten nutzen die Bausteine von REDAXO 6, ohne jQuery und Bootstrap.
+- Öffnungszeiten eines Standorts haben eine eigene Eingabe. YForm ist dadurch keine Pflicht mehr.
+- Export-Dateien aus REDAXO 5 lassen sich importieren, die Templates werden beim Import zugeordnet.
+
+### Removed
+- Einstellungen „Cache“ und „Validierung“ samt Cache-Löschen.
+- Nicht benutzte Klassen `Frontend\Renderer`, `Url\RuleEngine`, `Mapping\DataSource` und `Mapping\DataSourceExtended`, die Tabelle `jsonld_url_rules` und die alten Klassen-Aliase `JsonldManager\…`.
+
+### Bekannte Einschränkung
+- „Dynamische URLs“ ist umgestellt, aber ungetestet: Das URL-AddOn gibt es für REDAXO 6 noch nicht. Der Bereich bleibt ausgeblendet.
+
 ## v1.2.5 (30. Dezember 2026)
 
 ### Fixed

@@ -1,6 +1,5 @@
 <?php
 
-use Redaxo\Core\Http\Response;
 use FriendsOfRedaxo\JsonLdManager\Ui;
 use Redaxo\Core\Config;
 use Redaxo\Core\Core;
@@ -374,13 +373,13 @@ if ($isLegacySchemaType) {
 
 $backUrl = Url::currentBackendPage(['func' => '', 'profile_id' => '']);
 
-echo '<div class="row jsonld-config-layout">';
-echo '  <div class="col-md-6">';
-echo '    <div class="panel panel-primary">';
-echo '      <header class="panel-heading">';
-echo '        <h1 class="panel-title">Schema-Konfiguration</h1>';
+echo '<div class="jsonld-cols jsonld-config-layout">';
+echo '  <div class="jsonld-col-6">';
+echo '    <div class="rex-section">';
+echo '      <header class="rex-section-header">';
+echo '        <h2 class="rex-section-title">Schema-Konfiguration</h2>';
 echo '      </header>';
-echo '      <div class="panel-body">';
+echo '      <div class="rex-section-body">';
 
 echo '        <form id="jsonld-main-form" method="post">';
 echo CsrfToken::factory('jsonld_manager_url_config')->getHiddenField();
@@ -401,9 +400,9 @@ if ($isLegacySchemaType) {
     $schemaTypeGroups['Nicht empfohlen'] = [$config['schema_type']];
 }
 
-echo '          <div class="form-group">';
-echo '            <label for="schema_type">Schema.org Typ</label>';
-echo '            <select id="schema_type" name="schema_type" class="form-control selectpicker" data-live-search="true" data-size="8" data-jsonld-call="updateSchemaFields" required>';
+echo '          <div class="rex-field">';
+echo '            <label class="rex-field-label" for="schema_type">Schema.org Typ</label>';
+echo '            <select id="schema_type" name="schema_type" class="rex-input" data-live-search="true" data-size="8" data-jsonld-call="updateSchemaFields" required>';
 echo '              <option value="">-- Schema-Typ wählen --</option>';
 foreach ($schemaTypeGroups as $groupLabel => $groupTypes) {
     echo '              <optgroup label="' . escape($groupLabel) . '">';
@@ -414,12 +413,12 @@ foreach ($schemaTypeGroups as $groupLabel => $groupTypes) {
     echo '              </optgroup>';
 }
 echo '            </select>';
-echo '            <p class="help-block">FAQ-Seiten und Übersichtslisten werden nicht pro Datensatz zugeordnet, sondern im Template über <code>jsonld_render_faq()</code> bzw. <code>jsonld_render_item_list()</code> erzeugt.</p>';
+echo '            <p class="rex-field-note">FAQ-Seiten und Übersichtslisten werden nicht pro Datensatz zugeordnet, sondern im Template über <code>jsonld_render_faq()</code> bzw. <code>jsonld_render_item_list()</code> erzeugt.</p>';
 echo '          </div>';
 
 echo '          <div id="field-mappings-container" hidden>';
 echo '            <h4>Feld-Mappings</h4>';
-echo '            <p class="help-block">Verknüpfen Sie Schema.org Properties mit Feldern aus der YForm-Tabelle "' . escape($yformTableName) . '" oder verwenden Sie statische Werte. Properties wie Angebot, Adresse oder Öffnungszeiten können mit „Strukturiert“ aus mehreren Feldern zu einem gültigen Teilobjekt zusammengesetzt werden.</p>';
+echo '            <p class="rex-field-note">Verknüpfen Sie Schema.org Properties mit Feldern aus der YForm-Tabelle "' . escape($yformTableName) . '" oder verwenden Sie statische Werte. Properties wie Angebot, Adresse oder Öffnungszeiten können mit „Strukturiert“ aus mehreren Feldern zu einem gültigen Teilobjekt zusammengesetzt werden.</p>';
 echo '            <div id="field-mappings"></div>';
 echo '          </div>';
 
@@ -429,20 +428,20 @@ echo '        </form>';
 echo '      </div>';
 echo '    </div>';
 echo '  </div>';
-echo '  <div class="col-md-6 jsonld-preview-col">';
+echo '  <div class="jsonld-col-6 jsonld-preview-col">';
 echo '    <div class="jsonld-preview-sticky">';
-echo '      <pre class="jsonld-x14" id="json-preview">Wählen Sie einen Schema-Typ aus.</pre>';
+echo '      <pre id="json-preview">Wählen Sie einen Schema-Typ aus.</pre>';
 echo '    </div>';
 echo '  </div>';
 echo '</div>';
 
-echo '<div class="rex-form-panel-footer">';
-echo '  <div class="btn-toolbar">';
+echo '<div class="rex-section rex-section-footer jsonld-footer">';
+echo '  <div>';
 if ($backUrl) {
-    echo '    <a href="' . $backUrl . '" class="btn btn-default">Zurück zur Übersicht</a>';
+    echo '    <a href="' . $backUrl . '" class="rex-button">Zurück zur Übersicht</a>';
 }
-echo '    <div class="pull-right">';
-echo '      <button type="submit" form="jsonld-main-form" class="btn btn-apply">Speichern</button>';
+echo '    <div>';
+echo '      <button type="submit" form="jsonld-main-form" class="rex-button" data-variant="primary">Speichern</button>';
 echo '    </div>';
 echo '  </div>';
 echo '</div>';
@@ -479,13 +478,6 @@ if (!is_string($savedMappingsJson) || $savedMappingsJson === '[]') {
 }
 
 ?>
-<style nonce="<?= Response::getNonce() ?>">
-.jsonld-nested-block { border: 1px solid #ddd; border-radius: 4px; padding: 10px 12px 0; margin-top: 8px; background: rgba(0,0,0,0.02); }
-.jsonld-nested-block .form-group { margin-bottom: 10px; }
-.jsonld-nested-block label { font-weight: normal; }
-.jsonld-oh-row { border-bottom: 1px dashed #ddd; padding-bottom: 8px; margin-bottom: 8px; }
-.jsonld-oh-days label { font-weight: normal; margin-right: 8px; white-space: nowrap; }
-</style>
 <?= Ui::scriptTag() ?>
 // Schema-Properties, strukturierte Property-Definitionen und Sample-Daten für JavaScript verfügbar machen
 const schemaProperties = <?= $schemaPropertiesJson ?>;
@@ -567,16 +559,16 @@ function bindSelect(select, staticInput, nestedBlock) {
 
 function leafRowHtml(idPrefix, parent, subProperty, label) {
     return `
-        <div class="form-group">
-            <label for="${idPrefix}_select">${escapeHtml(label)} <small class="jsonld-x15">(${escapeHtml(subProperty)})</small></label>
-            <div class="row">
-                <div class="col-md-6">
-                    <select id="${idPrefix}_select" data-parent="${escapeHtml(parent)}" data-subproperty="${escapeHtml(subProperty)}" class="form-control selectpicker" data-live-search="true" data-size="10">
+        <div class="rex-field">
+            <label class="rex-field-label" for="${idPrefix}_select">${escapeHtml(label)} <small>(${escapeHtml(subProperty)})</small></label>
+            <div class="jsonld-cols">
+                <div class="jsonld-col-6">
+                    <select id="${idPrefix}_select" data-parent="${escapeHtml(parent)}" data-subproperty="${escapeHtml(subProperty)}" class="rex-input" data-live-search="true" data-size="10">
                         ${fieldOptionsHtml(false)}
                     </select>
                 </div>
-                <div class="col-md-6">
-                    <input type="text" id="${idPrefix}_static" placeholder="Statischer Wert" class="form-control" hidden>
+                <div class="jsonld-col-6">
+                    <input type="text" id="${idPrefix}_static" placeholder="Statischer Wert" class="rex-input" hidden>
                 </div>
             </div>
         </div>`;
@@ -607,10 +599,10 @@ function addOpeningHoursRow(property, preset) {
     }).join("");
 
     row.innerHTML = `
-        <div class="form-group jsonld-oh-days">
-            <label class="jsonld-x16">Wochentage</label>
+        <div class="rex-field jsonld-oh-days">
+            <label class="rex-field-label">Wochentage</label>
             ${daysHtml}
-            <button type="button" class="btn btn-xs btn-default pull-right" data-oh-remove>Zeile entfernen</button>
+            <button type="button" class="rex-button" data-size="sm" data-oh-remove>Zeile entfernen</button>
         </div>
         ${leafRowHtml(idPrefix + "_opens", property, "opens", "Öffnet (HH:MM)")}
         ${leafRowHtml(idPrefix + "_closes", property, "closes", "Schließt (HH:MM)")}
@@ -671,16 +663,16 @@ function updateSchemaFields() {
     Object.entries(properties).forEach(([property, description]) => {
         const nested = nestedDefinitions[property] || null;
         const row = document.createElement("div");
-        row.className = "form-group";
+        row.className = "rex-field";
 
         let nestedHtml = "";
         if (nested) {
             if (property === "openingHoursSpecification") {
                 nestedHtml = `
                     <div class="jsonld-nested-block" id="nested_${property}" hidden>
-                        <p class="help-block">Je Zeile: Wochentage plus Öffnungs- und Schließzeit (Feld oder fester Wert, Format HH:MM).</p>
+                        <p class="rex-field-note">Je Zeile: Wochentage plus Öffnungs- und Schließzeit (Feld oder fester Wert, Format HH:MM).</p>
                         <div id="oh_rows_${property}"></div>
-                        <div class="form-group"><button type="button" class="btn btn-sm btn-default" id="oh_add_${property}">Zeile hinzufügen</button></div>
+                        <div class="rex-field"><button type="button" class="rex-button" data-size="sm" id="oh_add_${property}">Zeile hinzufügen</button></div>
                     </div>`;
             } else {
                 const subRows = Object.entries(nested.fields).map(([subProperty, subLabel]) =>
@@ -688,22 +680,22 @@ function updateSchemaFields() {
                 ).join("");
                 nestedHtml = `
                     <div class="jsonld-nested-block" id="nested_${property}" hidden>
-                        <p class="help-block">Erzeugt ein <code>${escapeHtml(nested.type)}</code>-Objekt aus den folgenden Angaben.</p>
+                        <p class="rex-field-note">Erzeugt ein <code>${escapeHtml(nested.type)}</code>-Objekt aus den folgenden Angaben.</p>
                         ${subRows}
                     </div>`;
             }
         }
 
         row.innerHTML = `
-            <label for="mapping_${property}"><strong>${escapeHtml(description)}</strong> <small class="jsonld-x15">(${escapeHtml(property)})</small></label>
-            <div class="row">
-                <div class="col-md-6">
-                    <select id="mapping_${property}" data-property="${escapeHtml(property)}" class="form-control selectpicker" data-live-search="true" data-size="10">
+            <label for="mapping_${property}"><strong>${escapeHtml(description)}</strong> <small>(${escapeHtml(property)})</small></label>
+            <div class="jsonld-cols">
+                <div class="jsonld-col-6">
+                    <select id="mapping_${property}" data-property="${escapeHtml(property)}" class="rex-input" data-live-search="true" data-size="10">
                         ${fieldOptionsHtml(nested !== null)}
                     </select>
                 </div>
-                <div class="col-md-6">
-                    <input type="text" id="static_${property}" placeholder="Statischer Wert" class="form-control" hidden>
+                <div class="jsonld-col-6">
+                    <input type="text" id="static_${property}" placeholder="Statischer Wert" class="rex-input" hidden>
                 </div>
             </div>
             ${nestedHtml}
@@ -956,61 +948,6 @@ document.addEventListener("DOMContentLoaded", function () {
     }
 
     // Sticky Preview Funktionalität initialisieren
-    initPreviewFloating();
 });
-
-// Sticky Preview Funktionalität
-function initPreviewFloating() {
-    const previewCol = document.querySelector(".jsonld-preview-col");
-    const previewSticky = document.querySelector(".jsonld-preview-sticky");
-    if (!previewCol || !previewSticky) return;
-
-    const row = previewCol.parentElement;
-    const topOffset = 20;
-    const placeholder = document.createElement("div");
-    placeholder.style.display = "none";
-    previewSticky.parentNode.insertBefore(placeholder, previewSticky);
-
-    function resetPreviewPosition() {
-        placeholder.style.display = "none";
-        previewSticky.style.position = "";
-        previewSticky.style.top = "";
-        previewSticky.style.left = "";
-        previewSticky.style.width = "";
-        previewSticky.style.right = "";
-    }
-
-    function updateFloatingPreview() {
-        const isDesktop = window.innerWidth >= 992;
-        if (!isDesktop || !row) {
-            resetPreviewPosition();
-            return;
-        }
-
-        const rowRect = row.getBoundingClientRect();
-        const colRect = previewCol.getBoundingClientRect();
-        const colStyle = window.getComputedStyle(previewCol);
-        const padLeft = parseFloat(colStyle.paddingLeft || "0") || 0;
-        const padRight = parseFloat(colStyle.paddingRight || "0") || 0;
-        const stickyHeight = previewSticky.offsetHeight;
-        const shouldFloat = rowRect.top <= topOffset && rowRect.bottom > (topOffset + stickyHeight);
-
-        if (shouldFloat) {
-            placeholder.style.display = "block";
-            placeholder.style.height = stickyHeight + "px";
-            previewSticky.style.position = "fixed";
-            previewSticky.style.top = topOffset + "px";
-            previewSticky.style.left = (colRect.left + padLeft) + "px";
-            previewSticky.style.width = Math.max(0, colRect.width - padLeft - padRight) + "px";
-            previewSticky.style.right = "auto";
-        } else {
-            resetPreviewPosition();
-        }
-    }
-
-    window.addEventListener("scroll", updateFloatingPreview);
-    window.addEventListener("resize", updateFloatingPreview);
-    updateFloatingPreview();
-}
 
 </script>

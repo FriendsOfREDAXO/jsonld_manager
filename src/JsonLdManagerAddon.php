@@ -78,7 +78,6 @@ final class JsonLdManagerAddon extends Addon
         }
         Extension::register(AddonsBooted::class, function (): void {
             if ('jsonld_manager' === Controller::getCurrentPagePart(1)) {
-                Asset::requireBootstrapCompat();
                 Asset::addCssFile($this->getAssetsUrl('jsonld_manager.css'));
                 Asset::addJsFile($this->getAssetsUrl('jsonld_manager.js'), [Asset::JS_DEFERED => true]);
             }

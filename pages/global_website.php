@@ -1,6 +1,5 @@
 <?php
 
-use Redaxo\Core\Http\Response;
 use FriendsOfRedaxo\JsonLdManager\Ui;
 use Redaxo\Core\Addon\Addon;
 use Redaxo\Core\Filesystem\Url;
@@ -166,29 +165,6 @@ ob_start();
 
 echo LanguageConfig::renderClangTabs($activeClangId);
 
-echo '<style nonce="' . Response::getNonce() . '">
-.jsonld-preview-col {
-    position: relative;
-}
-.jsonld-preview-sticky {
-    position: -webkit-sticky;
-    position: sticky;
-    top: 20px;
-    box-sizing: border-box;
-    max-height: calc(100vh - 40px);
-    overflow-y: auto;
-    overflow-x: hidden;
-    overscroll-behavior: contain;
-    padding-right: 8px;
-}
-#json-preview {
-    min-height: 260px !important;
-    max-height: calc(100vh - 170px);
-    overflow: auto !important;
-    margin-bottom: 12px;
-}
-</style>';
-
 echo '' . Ui::scriptTag() . '
 function updateWebsitePreview() {
     const name = document.getElementById("website_name")?.value || "";
@@ -225,7 +201,7 @@ function updateWebsitePreview() {
 
     if (searchHelp) {
         searchHelp.textContent = searchHint;
-        searchHelp.style.color = searchValid ? "#999" : "#d9534f";
+        searchHelp.style.color = searchValid ? "" : "var(--rex-color-danger-text)";
     }
 
     if (searchEnabled && searchValid && searchUrl) {
@@ -238,7 +214,7 @@ function updateWebsitePreview() {
 
     const customHelp = document.getElementById("website_custom_jsonld_help");
     if (customHelp) {
-        customHelp.style.color = "#999";
+        customHelp.style.color = "";
         customHelp.textContent = "Nur JSON-Objekt, z. B. {\"keywords\": [\"jsonld\", \"seo\"]}. @context/@type/@id werden ignoriert.";
     }
 
@@ -252,7 +228,7 @@ function updateWebsitePreview() {
             mergeCustomIntoSchema(jsonld, customData);
         } catch (error) {
             if (customHelp) {
-                customHelp.style.color = "#d9534f";
+                customHelp.style.color = "var(--rex-color-danger-text)";
                 customHelp.textContent = "Ungueltiges Custom-JSON: " + (error && error.message ? error.message : "Bitte JSON pruefen.");
             }
         }
@@ -283,59 +259,6 @@ function mergeCustomIntoSchema(target, source) {
     });
 }
 
-function initPreviewFloating() {
-    const previewCol = document.querySelector(".jsonld-preview-col");
-    const previewSticky = document.querySelector(".jsonld-preview-sticky");
-    if (!previewCol || !previewSticky) return;
-
-    const row = previewCol.parentElement;
-    const topOffset = 20;
-    const placeholder = document.createElement("div");
-    placeholder.style.display = "none";
-    previewSticky.parentNode.insertBefore(placeholder, previewSticky);
-
-    function resetPreviewPosition() {
-        placeholder.style.display = "none";
-        previewSticky.style.position = "";
-        previewSticky.style.top = "";
-        previewSticky.style.left = "";
-        previewSticky.style.width = "";
-        previewSticky.style.right = "";
-    }
-
-    function updateFloatingPreview() {
-        const isDesktop = window.innerWidth >= 992;
-        if (!isDesktop || !row) {
-            resetPreviewPosition();
-            return;
-        }
-
-        const rowRect = row.getBoundingClientRect();
-        const colRect = previewCol.getBoundingClientRect();
-        const colStyle = window.getComputedStyle(previewCol);
-        const padLeft = parseFloat(colStyle.paddingLeft || "0") || 0;
-        const padRight = parseFloat(colStyle.paddingRight || "0") || 0;
-        const stickyHeight = previewSticky.offsetHeight;
-        const shouldFloat = rowRect.top <= topOffset && rowRect.bottom > (topOffset + stickyHeight);
-
-        if (shouldFloat) {
-            placeholder.style.display = "block";
-            placeholder.style.height = stickyHeight + "px";
-            previewSticky.style.position = "fixed";
-            previewSticky.style.top = topOffset + "px";
-            previewSticky.style.left = (colRect.left + padLeft) + "px";
-            previewSticky.style.width = Math.max(0, colRect.width - padLeft - padRight) + "px";
-            previewSticky.style.right = "auto";
-        } else {
-            resetPreviewPosition();
-        }
-    }
-
-    window.addEventListener("scroll", updateFloatingPreview);
-    window.addEventListener("resize", updateFloatingPreview);
-    updateFloatingPreview();
-}
-
 document.addEventListener("DOMContentLoaded", function() {
     const form = document.getElementById("website-main-form");
     if (form) {
@@ -344,78 +267,77 @@ document.addEventListener("DOMContentLoaded", function() {
     }
 
     updateWebsitePreview();
-    initPreviewFloating();
 });
 </script>';
 
-echo '<div class="row">';
-echo '  <div class="col-md-6">';
+echo '<div class="jsonld-cols">';
+echo '  <div class="jsonld-col-6">';
 
 echo '    <form method="post" id="website-main-form">';
 echo          $csrfTokenField;
 echo '      <input type="hidden" name="website_action" value="save">';
 echo '      <input type="hidden" name="domain_id" value="' . $activeDomainId . '">';
 
-echo '      <div class="panel panel-primary">';
-echo '        <header class="panel-heading"><h1 class="panel-title">Grunddaten</h1></header>';
-echo '        <div class="panel-body">';
+echo '      <div class="rex-section">';
+echo '        <header class="rex-section-header"><h2 class="rex-section-title">Grunddaten</h2></header>';
+echo '        <div class="rex-section-body">';
 
-echo '          <div class="form-group">';
-echo '            <label for="website_name">Website-Name:</label>';
-echo '            <input type="text" name="website_name" id="website_name" class="form-control" value="' . htmlspecialchars($websiteConfig['name'] ?? '') . '" placeholder="Meine Website" required>';
+echo '          <div class="rex-field">';
+echo '            <label class="rex-field-label" for="website_name">Website-Name</label>';
+echo '            <input type="text" name="website_name" id="website_name" class="rex-input" value="' . htmlspecialchars($websiteConfig['name'] ?? '') . '" placeholder="Meine Website" required>';
 echo '          </div>';
 
-echo '          <div class="form-group">';
-echo '            <label for="website_url">Website-URL:</label>';
-echo '            <input type="url" name="website_url" id="website_url" class="form-control" value="' . htmlspecialchars($websiteConfig['url'] ?? getWebsiteUrlForDomain($activeDomainId)) . '" placeholder="https://example.com" required>';
+echo '          <div class="rex-field">';
+echo '            <label class="rex-field-label" for="website_url">Website-URL</label>';
+echo '            <input type="url" name="website_url" id="website_url" class="rex-input" value="' . htmlspecialchars($websiteConfig['url'] ?? getWebsiteUrlForDomain($activeDomainId)) . '" placeholder="https://example.com" required>';
 echo '          </div>';
 
-echo '          <div class="form-group">';
-echo '            <label for="website_description">Beschreibung:</label>';
-echo '            <textarea name="website_description" id="website_description" class="form-control" rows="3" placeholder="Kurze Beschreibung der Website">' . htmlspecialchars($websiteConfig['description'] ?? '') . '</textarea>';
+echo '          <div class="rex-field">';
+echo '            <label class="rex-field-label" for="website_description">Beschreibung</label>';
+echo '            <textarea name="website_description" id="website_description" class="rex-input" rows="3" placeholder="Kurze Beschreibung der Website">' . htmlspecialchars($websiteConfig['description'] ?? '') . '</textarea>';
 echo '          </div>';
 
-echo '          <div class="form-group">';
-echo '            <label for="breadcrumb_home_name">Breadcrumb: Bezeichnung der Startseite:</label>';
-echo '            <input type="text" name="breadcrumb_home_name" id="breadcrumb_home_name" class="form-control" value="' . htmlspecialchars((string) ($websiteConfig['breadcrumb_home_name'] ?? '')) . '" placeholder="' . htmlspecialchars(JsonLdGenerator::getDefaultBreadcrumbHomeName($activeClangId)) . '">';
-echo '            <small class="jsonld-x26 help-block">Optional, je Sprache. Leer lassen = Standard („Startseite“ bei Deutsch, „Home“ bei allen anderen Sprachen, wie im Platzhalter angezeigt).</small>';
+echo '          <div class="rex-field">';
+echo '            <label class="rex-field-label" for="breadcrumb_home_name">Breadcrumb: Bezeichnung der Startseite</label>';
+echo '            <input type="text" name="breadcrumb_home_name" id="breadcrumb_home_name" class="rex-input" value="' . htmlspecialchars((string) ($websiteConfig['breadcrumb_home_name'] ?? '')) . '" placeholder="' . htmlspecialchars(JsonLdGenerator::getDefaultBreadcrumbHomeName($activeClangId)) . '">';
+echo '            <small class="rex-field-note">Optional, je Sprache. Leer lassen = Standard („Startseite“ bei Deutsch, „Home“ bei allen anderen Sprachen, wie im Platzhalter angezeigt).</small>';
 echo '          </div>';
 
-echo '          <div class="form-group">';
-echo '            <label>Sprache:</label>';
-echo '            <input type="text" class="form-control" value="' . htmlspecialchars($autoLanguageCode) . '" readonly>';
-echo '            <small class="jsonld-x26 help-block">Wird automatisch aus der aktuellen REDAXO-Sprache gesetzt.</small>';
+echo '          <div class="rex-field">';
+echo '            <label class="rex-field-label">Sprache</label>';
+echo '            <input type="text" class="rex-input" value="' . htmlspecialchars($autoLanguageCode) . '" readonly>';
+echo '            <small class="rex-field-note">Wird automatisch aus der aktuellen REDAXO-Sprache gesetzt.</small>';
 echo '          </div>';
 echo '        </div>';
 echo '      </div>';
 
-echo '      <div class="panel panel-primary">';
-echo '        <header class="panel-heading"><h1 class="panel-title">Suchfunktion</h1></header>';
-echo '        <div class="panel-body">';
+echo '      <div class="rex-section">';
+echo '        <header class="rex-section-header"><h2 class="rex-section-title">Suchfunktion</h2></header>';
+echo '        <div class="rex-section-body">';
 
-echo '          <div class="form-group">';
-echo '            <label>';
+echo '          <div class="rex-field">';
+echo '            <label class="rex-field-label">';
 echo '              <input type="checkbox" name="search_enabled" value="1"' . (($websiteConfig['potentialAction']['enabled'] ?? 0) ? ' checked' : '') . '> Website hat eine Suchfunktion';
 echo '            </label>';
 echo '          </div>';
 
-echo '          <div class="form-group">';
-echo '            <label for="search_url">Such-URL:</label>';
-echo '            <input type="text" name="search_url" id="search_url" class="form-control" value="' . htmlspecialchars($websiteConfig['potentialAction']['target'] ?? '') . '" placeholder="https://example.com/search?q={search_term_string}">';
-echo '            <small id="search_url_help" class="jsonld-x26 help-block">Verwende {search_term_string} als Platzhalter. Ohne aktivierte Suchfunktion wird kein SearchAction ausgegeben.</small>';
+echo '          <div class="rex-field">';
+echo '            <label class="rex-field-label" for="search_url">Such-URL</label>';
+echo '            <input type="text" name="search_url" id="search_url" class="rex-input" value="' . htmlspecialchars($websiteConfig['potentialAction']['target'] ?? '') . '" placeholder="https://example.com/search?q={search_term_string}">';
+echo '            <small id="search_url_help" class="rex-field-note">Verwende {search_term_string} als Platzhalter. Ohne aktivierte Suchfunktion wird kein SearchAction ausgegeben.</small>';
 echo '          </div>';
 
 echo '        </div>';
 echo '      </div>';
 
-echo '      <div class="panel panel-primary">';
-echo '        <header class="panel-heading"><h1 class="panel-title">Custom JSON-LD Angaben</h1></header>';
-echo '        <div class="panel-body">';
+echo '      <div class="rex-section">';
+echo '        <header class="rex-section-header"><h2 class="rex-section-title">Custom JSON-LD Angaben</h2></header>';
+echo '        <div class="rex-section-body">';
 
-echo '          <div class="form-group">';
-echo '            <label for="website_custom_jsonld_raw">Zusatzfelder (JSON-Objekt):</label>';
-echo '            <textarea name="website_custom_jsonld_raw" id="website_custom_jsonld_raw" class="form-control" rows="8" placeholder="{&#10;  &quot;keywords&quot;: [&quot;jsonld&quot;, &quot;seo&quot;],&#10;  &quot;additionalType&quot;: &quot;https://example.com/types/custom&quot;&#10;}">' . htmlspecialchars($websiteConfig['custom_jsonld_raw'] ?? '') . '</textarea>';
-echo '            <small id="website_custom_jsonld_help" class="jsonld-x26 help-block">Nur JSON-Objekt, z. B. {"keywords": ["jsonld", "seo"]}. @context/@type/@id werden ignoriert.</small>';
+echo '          <div class="rex-field">';
+echo '            <label class="rex-field-label" for="website_custom_jsonld_raw">Zusatzfelder (JSON-Objekt)</label>';
+echo '            <textarea name="website_custom_jsonld_raw" id="website_custom_jsonld_raw" class="rex-input" rows="8" placeholder="{&#10;  &quot;keywords&quot;: [&quot;jsonld&quot;, &quot;seo&quot;],&#10;  &quot;additionalType&quot;: &quot;https://example.com/types/custom&quot;&#10;}">' . htmlspecialchars($websiteConfig['custom_jsonld_raw'] ?? '') . '</textarea>';
+echo '            <small id="website_custom_jsonld_help" class="rex-field-note">Nur JSON-Objekt, z. B. {"keywords": ["jsonld", "seo"]}. @context/@type/@id werden ignoriert.</small>';
 echo '          </div>';
 
 echo '        </div>';
@@ -423,44 +345,21 @@ echo '      </div>';
 echo '    </form>';
 
 echo '  </div>';
-echo '  <div class="col-md-6 jsonld-preview-col">';
+echo '  <div class="jsonld-col-6 jsonld-preview-col">';
 echo '    <div class="jsonld-preview-sticky">';
-echo '      <pre class="jsonld-x35" id="json-preview">' . htmlspecialchars($initialJsonOutput) . '</pre>';
+echo '      <pre id="json-preview">' . htmlspecialchars($initialJsonOutput) . '</pre>';
 echo '    </div>';
 echo '  </div>';
 echo '</div>';
 
-echo '<style nonce="' . Response::getNonce() . '">';
-echo '#jsonld-manager .rex-form-panel-footer {';
-echo '    padding: 12px !important;';
-echo '    background: rgba(0, 0, 0, .28) !important;';
-echo '    border-top: 1px solid rgba(255, 255, 255, .08) !important;';
-echo '    display: flex !important;';
-echo '    justify-content: flex-end !important;';
-echo '    align-items: center !important;';
-echo '}';
-echo '#jsonld-manager .rex-form-panel-footer .btn-toolbar {';
-echo '    margin: 0 !important;';
-echo '    width: auto !important;';
-echo '    float: none !important;';
-echo '}';
-echo '#jsonld-manager .rex-form-panel-footer .btn {';
-echo '    font-size: 14px;';
-echo '    line-height: 1.3;';
-echo '    padding-top: 7px;';
-echo '    padding-bottom: 7px;';
-echo '    float: none !important;';
-echo '}';
-echo '</style>';
-
 echo '<div id="jsonld-manager">';
-echo '<div class="rex-form-panel-footer">';
-echo '  <div class="btn-toolbar">';
-echo '    <button type="submit" form="website-main-form" name="website_save" class="btn btn-apply" value="1">Speichern</button>';
+echo '<div class="rex-section rex-section-footer jsonld-footer">';
+echo '  <div>';
+echo '    <button type="submit" form="website-main-form" name="website_save" class="rex-button" data-variant="primary" value="1">Speichern</button>';
 echo '  </div>';
 echo '</div>';
 echo '</div>';
 
 $content = ob_get_clean();
 
-echo Ui::section('WebSite Schema', $content);
+echo $content;

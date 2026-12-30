@@ -7,6 +7,7 @@ use Redaxo\Core\Content\Article;
 use Redaxo\Core\Content\Category;
 use Redaxo\Core\Core;
 use Redaxo\Core\Database\Sql;
+use Redaxo\Core\Filesystem\Url;
 use Redaxo\Core\Http\Request;
 use Redaxo\Core\Http\Response;
 use Redaxo\Core\Security\CsrfToken;
@@ -19,6 +20,8 @@ use Redaxo\Core\View\Message;
 use FriendsOfRedaxo\JsonLdManager\LanguageConfig;
 use FriendsOfRedaxo\JsonLdManager\JsonLdGenerator;
 use FriendsOfRedaxo\JsonLdManager\DomainConfig;
+
+use function Redaxo\Core\View\escape;
 
 $addon = Addon::require('jsonld_manager');
 $activeClangId = LanguageConfig::getActiveClangId();
@@ -436,7 +439,6 @@ foreach ($articles as $article) {
     
     // Hierarchie-Einrückung basierend auf Level
     $level = isset($article['level']) ? (int) $article['level'] : 0;
-    $indent = str_repeat('&nbsp;&nbsp;&nbsp;&nbsp;', $level); // 4 Leerzeichen pro Level
     $levelClass = $level > 0 ? ' article-level-' . $level : '';
     
     // Prüfen ob Custom JSON für diesen Artikel existiert
@@ -472,29 +474,29 @@ foreach ($articles as $article) {
     
     // Online/Offline Status hinzufügen
     if ($article['status'] === 'offline') {
-        $statusIndicators .= '<span class="article-status status-offline" title="Artikel ist offline"><i class="fa fa-eye-slash"></i></span>';
+        $statusIndicators .= '<span class="article-status status-offline" title="Artikel ist offline"><i class="rex-icon fa-solid fa-eye-slash"></i></span>';
     }
     
     if ($isJsonDisabled) {
-        $statusIndicators .= '<span class="article-status status-disabled" title="JSON-LD deaktiviert"><i class="fa fa-power-off"></i></span>';
+        $statusIndicators .= '<span class="article-status status-disabled" title="JSON-LD deaktiviert"><i class="rex-icon fa-solid fa-power-off"></i></span>';
     } elseif ($hasCustomJson) {
-        $statusIndicators .= '<span class="article-status status-custom" title="Custom JSON aktiv"><i class="fa fa-sliders"></i></span>';
+        $statusIndicators .= '<span class="article-status status-custom" title="Custom JSON aktiv"><i class="rex-icon fa-solid fa-sliders"></i></span>';
     }
     
     // Icon für Non-Hauptstandort hinzufügen
     if ($nonMainBranchCount > 0) {
         for ($i = 0; $i < $nonMainBranchCount; $i++) {
-            $statusIndicators .= '<span class="article-status status-branch" title="Zusätzliche Standort zugeordnet"><i class="fa fa-map-marker"></i></span>';
+            $statusIndicators .= '<span class="article-status status-branch" title="Zusätzliche Standort zugeordnet"><i class="rex-icon fa-solid fa-location-dot"></i></span>';
         }
     }
     
     $articleListRows .= '<tr class="article-row' . ($isActive ? ' active' : '') . ($isJsonDisabled ? ' article-json-disabled' : '') . $levelClass . '" data-jsonld-href="' . escape(Url::backendPage('jsonld_manager/article', ['clang' => $activeClangId, 'article_id' => $article['id']])) . '">
                             <td class="article-select"><input type="checkbox" form="jsonld-bulk-form" name="article_ids[]" value="' . (int) $article['id'] . '" aria-label="Artikel ' . (int) $article['id'] . ' auswählen"></td>
                             <td>
-                                <span class="article-name">' . $indent . htmlspecialchars($article['yrewrite_title'] ?: $article['name']) . '</span>
-                                <span class="article-path">' . $indent . '[ID: ' . (int) $article['id'] . '] ' . htmlspecialchars($articlePath) . '</span>
+                                <span class="article-name">' . htmlspecialchars($article['yrewrite_title'] ?: $article['name']) . '</span>
+                                <span class="article-path">[ID: ' . (int) $article['id'] . '] ' . htmlspecialchars($articlePath) . '</span>
                             </td>
-                            <td class="text-right">' . ($statusIndicators ? '<span class="article-icons">' . $statusIndicators . '</span>' : '') . '</td>
+                            <td class="jsonld-end">' . ($statusIndicators ? '<span class="article-icons">' . $statusIndicators . '</span>' : '') . '</td>
                         </tr>';
 }
 
@@ -546,24 +548,24 @@ if ($selectedArticle && $jsonLdOutput) {
 
 $content = LanguageConfig::renderClangTabs($activeClangId) . '
 
-<div class="row">
-    <div class="col-md-6">
-        <div class="panel panel-primary">
-            <header class="panel-heading">
-                <h1 class="panel-title">Artikel auswählen (' . count($articles) . ')</h1>
+<div class="jsonld-cols">
+    <div class="jsonld-col-6">
+        <div class="rex-section">
+            <header class="rex-section-header">
+                <h2 class="rex-section-title">Artikel auswählen (' . count($articles) . ')</h2>
             </header>
-            <div class="panel-body">
+            <div class="rex-section-body">
                 <form id="jsonld-bulk-form" method="post" class="jsonld-bulk-actions" hidden>
                     ' . $csrfTokenField . '
-                    <button type="submit" name="func" value="bulk_enable" class="btn btn-default btn-sm"><i class="fa fa-check"></i> <span class="jsonld-bulk-count"></span> aktivieren</button>
-                    <button type="submit" name="func" value="bulk_disable" class="btn btn-default btn-sm"><i class="fa fa-power-off"></i> <span class="jsonld-bulk-count"></span> deaktivieren</button>
+                    <button type="submit" name="func" value="bulk_enable" class="rex-button" data-size="sm"><i class="rex-icon fa-solid fa-check"></i> <span class="jsonld-bulk-count"></span> aktivieren</button>
+                    <button type="submit" name="func" value="bulk_disable" class="rex-button" data-size="sm"><i class="rex-icon fa-solid fa-power-off"></i> <span class="jsonld-bulk-count"></span> deaktivieren</button>
                 </form>
-                <table class="table table-striped article-table">
+                <table class="rex-table article-table">
                     <thead>
                         <tr>
                             <th><input type="checkbox" aria-label="Alle auswählen" data-jsonld-call="jsonldBulkToggleAll"></th>
                             <th>Artikel</th>
-                            <th class="text-right">Status</th>
+                            <th class="jsonld-end">Status</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -574,43 +576,43 @@ $content = LanguageConfig::renderClangTabs($activeClangId) . '
         </div>
     </div>
     
-    <div class="col-md-6 jsonld-preview-col">
+    <div class="jsonld-col-6 jsonld-preview-col">
         <div class="jsonld-preview-sticky">
             <!-- Action Buttons -->
             ' . ($selectedArticle ? '
             <div class="json-actions">
                 <!-- Alles rechtsbündig: Buttons oben, Select darunter -->
-                <div class="jsonld-x1">
+                <div class="jsonld-actions">
                     <!-- Buttons rechtsbündig -->
-                    <div class="jsonld-x2">
+                    <div class="jsonld-inline">
                         ' . ($isJsonDisabled ? '
-                        <form class="jsonld-x3" method="post">
+                        <form class="jsonld-inline-form" method="post">
                             ' . $csrfTokenField . '
                             <input type="hidden" name="func" value="enable_json">
                             <input type="hidden" name="article_id" value="' . $selectedArticleId . '">
                             <input type="hidden" name="domain_id" value="' . $activeDomainId . '">
-                            <button type="submit" class="btn btn-success">
-                                <i class="fa fa-check"></i> JSON aktivieren
+                            <button type="submit" class="rex-button" data-variant="primary">
+                                <i class="rex-icon fa-solid fa-check"></i> JSON aktivieren
                             </button>
                         </form>' : '
-                        <form class="jsonld-x3" method="post">
+                        <form class="jsonld-inline-form" method="post">
                             ' . $csrfTokenField . '
                             <input type="hidden" name="func" value="disable_json">
                             <input type="hidden" name="article_id" value="' . $selectedArticleId . '">
                             <input type="hidden" name="domain_id" value="' . $activeDomainId . '">
-                            <button type="submit" class="btn btn-default">
-                                <i class="fa fa-power-off"></i> JSON deaktivieren
+                            <button type="submit" class="rex-button">
+                                <i class="rex-icon fa-solid fa-power-off"></i> JSON deaktivieren
                             </button>
                         </form>') . '
                         <button type="button" 
-                                class="btn btn-warning" 
+                                class="rex-button" 
                                 data-jsonld-call="toggleCustomJsonEditor">
-                            <i class="fa fa-sliders"></i> Custom JSON ' . ($isCustomJson ? '✓' : '') . '
+                            <i class="rex-icon fa-solid fa-sliders"></i> Custom JSON ' . ($isCustomJson ? '✓' : '') . '
                         </button>
                         <a href="https://search.google.com/test/rich-results?url=' . rawurlencode(DomainConfig::getSafeArticleUrl($selectedArticleId, $activeClangId)) . '"
                            target="_blank" 
-                           class="btn btn-primary">
-                            <i class="fa fa-external-link"></i> Google Rich Results Test
+                           class="rex-button" data-variant="primary">
+                            <i class="rex-icon fa-solid fa-arrow-up-right-from-square"></i> Google Rich Results Test
                         </a>
                     </div>
                     
@@ -630,34 +632,34 @@ $content = LanguageConfig::renderClangTabs($activeClangId) . '
                                 $selected = in_array($branch['id'], $effectiveBranchIds) ? ' selected' : '';
                                 $branchOptions .= '<option value="' . $branch['id'] . '" data-is-main="' . ($branch['is_main'] ? '1' : '0') . '"' . $selected . '>' . htmlspecialchars($branch['name']) . $isMain . '</option>';
                             }
-                            return '<div class="jsonld-x4">
-                                        <label class="jsonld-x5" for="branch-selector">LocalBusiness-Standorte für diesen Artikel:</label>
-                                        <div class="jsonld-x6">
-                                            <select id="branch-selector" class="form-control selectpicker" data-live-search="true" data-size="10" multiple>
+                            return '<div>
+                                        <label class="rex-field-label" for="branch-selector">LocalBusiness-Standorte für diesen Artikel</label>
+                                        <div class="jsonld-inline">
+                                            <select id="branch-selector" class="rex-input" data-live-search="true" data-size="10" multiple>
                                             ' . $branchOptions . '
                                             </select>
-                                            <button type="button" class="btn btn-success btn-sm" id="branch-save-button" data-jsonld-call="saveBranchSelection">
+                                            <button type="button" class="rex-button" data-variant="primary" data-size="sm" id="branch-save-button" data-jsonld-call="saveBranchSelection">
                                                 Speichern
                                             </button>
                                         </div>
-                                        <small class="jsonld-x7 help-block">Artikel links auswählen, hier einen oder mehrere Standorte wählen und speichern.</small>
+                                        <small class="rex-field-note">Artikel links auswählen, hier einen oder mehrere Standorte wählen und speichern.</small>
                                     </div>';
                         }
                         if (count($branches) === 1) {
-                            return '<div class="jsonld-x8 text-muted">Der einzige verfügbare LocalBusiness-Standort wird automatisch verwendet.</div>';
+                            return '<div class="rex-field-note rex-u-text-muted">Der einzige verfügbare LocalBusiness-Standort wird automatisch verwendet.</div>';
                         }
                         return '';
                     })() . '
                 </div>
             </div>
             ' . ($isCustomJson ? '
-            <div class="jsonld-x9 alert alert-warning">
-                <strong><i class="fa fa-exclamation-triangle"></i> Custom JSON aktiv:</strong> 
+            <div class="rex-alert" data-variant="warning">
+                <strong><i class="rex-icon fa-solid fa-triangle-exclamation"></i> Custom JSON aktiv:</strong> 
                 Ihr eigenes JSON überschreibt die automatische Generierung.
             </div>' : '') . '
             ' . ($isJsonDisabled ? '
-            <div class="jsonld-x9 alert alert-danger">
-                <strong><i class="fa fa-ban"></i> JSON-LD deaktiviert:</strong> 
+            <div class="rex-alert" data-variant="error">
+                <strong><i class="rex-icon fa-solid fa-ban"></i> JSON-LD deaktiviert:</strong> 
                 Für diesen Artikel wird kein JSON-LD ausgegeben.
             </div>' : '') . '
             
@@ -665,14 +667,14 @@ $content = LanguageConfig::renderClangTabs($activeClangId) . '
             ' . '
             <!-- Custom JSON Editor (initially hidden) -->
             <div hidden id="custom-json-editor">
-                <div class="panel panel-warning">
-                    <div class="panel-heading">
+                <div class="rex-section" data-variant="warning">
+                    <div class="rex-section-header">
                         <strong>Custom JSON-LD Override</strong>
-                        <button type="button" class="jsonld-x11 close" data-jsonld-call="toggleCustomJsonEditor">×</button>
+                        <button type="button" class="jsonld-close" data-jsonld-call="toggleCustomJsonEditor">×</button>
                     </div>
-                    <div class="panel-body">
+                    <div class="rex-section-body">
                         ' . ($isJsonDisabled ? '
-                        <div class="alert alert-info">JSON-LD ist für diesen Artikel deaktiviert. Aktivieren Sie es zuerst, um Custom JSON zu verwenden.</div>' : '
+                        <div class="rex-alert" data-variant="info">JSON-LD ist für diesen Artikel deaktiviert. Aktivieren Sie es zuerst, um Custom JSON zu verwenden.</div>' : '
                         <form id="custom-json-form" method="post">
                             ' . $csrfTokenField . '
                             <input type="hidden" name="func" value="save_custom_json">
@@ -680,14 +682,14 @@ $content = LanguageConfig::renderClangTabs($activeClangId) . '
                             <input type="hidden" name="domain_id" value="' . $activeDomainId . '">
                             <textarea name="custom_json" 
                                       id="custom-json-textarea" 
-                                      class="jsonld-x12 form-control" 
+                                      class="jsonld-code rex-input" 
                                       rows="8" 
                                       placeholder="Geben Sie hier Ihr eigenes JSON-LD ein..."
                                      >' . htmlspecialchars($customJsonRaw) . '</textarea>
-                            <div class="jsonld-x13">
-                                <button type="button" class="btn btn-default btn-sm" data-jsonld-call="toggleCustomJsonEditor">Abbrechen</button>
-                                ' . ($isCustomJson ? '<button type="button" class="btn btn-danger btn-sm" data-jsonld-call="deleteCustomJson">Löschen</button>' : '') . '
-                                <button type="submit" class="btn btn-warning btn-sm">Speichern</button>
+                            <div class="jsonld-inline">
+                                <button type="button" class="rex-button" data-size="sm" data-jsonld-call="toggleCustomJsonEditor">Abbrechen</button>
+                                ' . ($isCustomJson ? '<button type="button" class="rex-button" data-variant="danger" data-size="sm" data-jsonld-call="deleteCustomJson">Löschen</button>' : '') . '
+                                <button type="submit" class="rex-button" data-size="sm">Speichern</button>
                             </div>
                         </form>') . '
                     </div>
@@ -804,7 +806,7 @@ function updateArticleBranchIcon(selectedBranchIds) {
 
     if (nonMainBranchCount > 0) {
         if (!iconsContainer) {
-            const statusCell = activeRow.querySelector("td.text-right");
+            const statusCell = activeRow.querySelector("td.jsonld-end");
             if (!statusCell) {
                 return;
             }
@@ -817,7 +819,7 @@ function updateArticleBranchIcon(selectedBranchIds) {
             const branchIcon = document.createElement("span");
             branchIcon.className = "article-status status-branch";
             branchIcon.title = "Zusätzliche Standort zugeordnet";
-            branchIcon.innerHTML = "<i class=\"fa fa-map-marker\"></i>";
+            branchIcon.innerHTML = "<i class=\"rex-icon fa-solid fa-location-dot\"></i>";
             iconsContainer.appendChild(branchIcon);
         }
     }
@@ -827,66 +829,7 @@ function updateArticleBranchIcon(selectedBranchIds) {
     }
 }
 
-// Sticky Preview Funktionalität
-function initPreviewFloating() {
-    const previewCol = document.querySelector(".jsonld-preview-col");
-    const previewSticky = document.querySelector(".jsonld-preview-sticky");
-    if (!previewCol || !previewSticky) return;
-
-    const row = previewCol.parentElement;
-    const topOffset = 20;
-    const placeholder = document.createElement("div");
-    placeholder.style.display = "none";
-    previewSticky.parentNode.insertBefore(placeholder, previewSticky);
-
-    function resetPreviewPosition() {
-        placeholder.style.display = "none";
-        previewSticky.style.position = "";
-        previewSticky.style.top = "";
-        previewSticky.style.left = "";
-        previewSticky.style.width = "";
-        previewSticky.style.right = "";
-    }
-
-    function updateFloatingPreview() {
-        const isDesktop = window.innerWidth >= 992;
-        if (!isDesktop || !row) {
-            resetPreviewPosition();
-            return;
-        }
-
-        const rowRect = row.getBoundingClientRect();
-        const colRect = previewCol.getBoundingClientRect();
-        const colStyle = window.getComputedStyle(previewCol);
-        const padLeft = parseFloat(colStyle.paddingLeft || "0") || 0;
-        const padRight = parseFloat(colStyle.paddingRight || "0") || 0;
-        const stickyHeight = previewSticky.offsetHeight;
-        const shouldFloat = rowRect.top <= topOffset && rowRect.bottom > (topOffset + stickyHeight);
-
-        if (shouldFloat) {
-            placeholder.style.display = "block";
-            placeholder.style.height = stickyHeight + "px";
-            previewSticky.style.position = "fixed";
-            previewSticky.style.top = topOffset + "px";
-            previewSticky.style.left = (colRect.left + padLeft) + "px";
-            previewSticky.style.width = Math.max(0, colRect.width - padLeft - padRight) + "px";
-            previewSticky.style.right = "auto";
-        } else {
-            resetPreviewPosition();
-        }
-    }
-
-    window.addEventListener("scroll", updateFloatingPreview);
-    window.addEventListener("resize", updateFloatingPreview);
-    updateFloatingPreview();
-}
-
-// DOMContentLoaded Event für Sticky-Funktionalität
-document.addEventListener("DOMContentLoaded", function() {
-    initPreviewFloating();
-});
-
 </script>' : '') . '';
 
 // Fragment mit Section-Header erzeugen
-echo Ui::section('Artikel', $content);
+echo $content;

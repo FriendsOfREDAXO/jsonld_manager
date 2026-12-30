@@ -31,12 +31,12 @@ $profiles = Sql::factory()->getArray('SELECT id, namespace, table_name FROM ' . 
 if (count($profiles) > 0) {
     
     // Tabelle der URL-Profile
-    $content = '<table class="table table-striped">';
+    $content = '<table class="rex-table">';
     $content .= '<thead><tr>';
     $content .= '<th>Namespace</th>';
     $content .= '<th>YForm Tabelle</th>';
-    $content .= '<th class="text-right">JSON-LD Status</th>';
-    $content .= '<th class="text-right">Aktion</th>';
+    $content .= '<th class="jsonld-end">JSON-LD Status</th>';
+    $content .= '<th class="jsonld-end">Aktion</th>';
     $content .= '</tr></thead><tbody>';
     
     foreach ($profiles as $profile) {
@@ -50,8 +50,8 @@ if (count($profiles) > 0) {
         );
         
         $status = count($mappingExists) > 0 
-            ? '<span class="label label-success">Konfiguriert</span>'
-            : '<span class="label label-warning">Nicht konfiguriert</span>';
+            ? '<span class="rex-badge" data-variant="success">Konfiguriert</span>'
+            : '<span class="rex-badge" data-variant="warning">Nicht konfiguriert</span>';
             
         $editUrl = Url::currentBackendPage([
             'func' => 'edit',
@@ -61,8 +61,8 @@ if (count($profiles) > 0) {
         $content .= '<tr>';
         $content .= '<td>' . escape($profile['namespace']) . '</td>';
         $content .= '<td>' . escape($realTableName) . '</td>';
-        $content .= '<td class="text-right">' . $status . '</td>';
-        $content .= '<td class="text-right"><a href="' . $editUrl . '" class="btn btn-sm btn-default"><i class="rex-icon rex-icon-edit"></i> Konfigurieren</a></td>';
+        $content .= '<td class="jsonld-end">' . $status . '</td>';
+        $content .= '<td class="jsonld-end"><a href="' . $editUrl . '" class="rex-button" data-size="sm"><i class="rex-icon fa-solid fa-pen"></i> Konfigurieren</a></td>';
         $content .= '</tr>';
     }
     

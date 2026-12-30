@@ -78,7 +78,7 @@ if ($lbAction === 'create_branch') {
         // Direkt auf den neuen Standort umleiten. Ohne branch_id in der URL würde
         // ein Reload sonst auf den Hauptstandort zurückspringen und die Eingaben
         // im Formular wirkten dadurch "verloren".
-        Response::sendRedirect(Url::currentBackendPage(['branch_id' => $branchId, 'lb_created' => 1], false));
+        Response::sendRedirect(Url::currentBackendPage(['branch_id' => $branchId, 'lb_created' => 1]));
     }
     }
 } elseif ($lbAction === 'delete_branch' && $branchId > 0) {
@@ -476,29 +476,7 @@ echo LanguageConfig::renderClangTabs($activeClangId);
 $baseUrlJs = htmlspecialchars(getWebsiteUrlForDomain($activeDomainId), ENT_QUOTES);
 
 // Live JSON-LD Generator JavaScript
-echo '<style nonce="' . Response::getNonce() . '">
-.jsonld-preview-col {
-    position: relative;
-}
-.jsonld-preview-sticky {
-    position: -webkit-sticky;
-    position: sticky;
-    top: 20px;
-    box-sizing: border-box;
-    max-height: calc(100vh - 40px);
-    overflow-y: auto;
-    overflow-x: hidden;
-    overscroll-behavior: contain;
-    padding-right: 8px;
-}
-#json-preview {
-    min-height: 260px !important;
-    max-height: calc(100vh - 170px);
-    overflow: auto !important;
-    margin-bottom: 12px;
-}
-</style>
-' . Ui::scriptTag() . '
+echo '' . Ui::scriptTag() . '
 // Domain-spezifische Base-URL für JavaScript
 const baseUrl = "' . $baseUrlJs . '";
 const mediaBaseUrl = baseUrl + "/media/";
@@ -684,10 +662,10 @@ function setCustomJsonHint(message) {
 
     if (message) {
         help.textContent = message;
-        help.style.color = "#d9534f";
+        help.style.color = "var(--rex-color-danger-text)";
     } else {
         help.textContent = "Optionales JSON-Objekt mit Zusatzfeldern. @context, @type und @id werden ignoriert.";
-        help.style.color = "#999";
+        help.style.color = "";
     }
 }
 
@@ -781,58 +759,6 @@ document.addEventListener("DOMContentLoaded", function() {
             setHiddenField(form, "lb_coordinates_sync", coordinates ? coordinates.value : "");
         });
     }
-
-    // Robuste Floating-Vorschau (funktioniert auch wenn CSS sticky blockiert ist)
-    const previewCol = document.querySelector(".jsonld-preview-col");
-    const previewSticky = document.querySelector(".jsonld-preview-sticky");
-    if (previewCol && previewSticky) {
-        const row = previewCol.parentElement;
-        const topOffset = 20;
-        const placeholder = document.createElement("div");
-        placeholder.style.display = "none";
-        previewSticky.parentNode.insertBefore(placeholder, previewSticky);
-
-        function resetPreviewPosition() {
-            placeholder.style.display = "none";
-            previewSticky.style.position = "";
-            previewSticky.style.top = "";
-            previewSticky.style.left = "";
-            previewSticky.style.width = "";
-            previewSticky.style.right = "";
-        }
-
-        function updateFloatingPreview() {
-            const isDesktop = window.innerWidth >= 992;
-            if (!isDesktop || !row) {
-                resetPreviewPosition();
-                return;
-            }
-
-            const rowRect = row.getBoundingClientRect();
-            const colRect = previewCol.getBoundingClientRect();
-            const colStyle = window.getComputedStyle(previewCol);
-            const padLeft = parseFloat(colStyle.paddingLeft || "0") || 0;
-            const padRight = parseFloat(colStyle.paddingRight || "0") || 0;
-            const stickyHeight = previewSticky.offsetHeight;
-            const shouldFloat = rowRect.top <= topOffset && rowRect.bottom > (topOffset + stickyHeight);
-
-            if (shouldFloat) {
-                placeholder.style.display = "block";
-                placeholder.style.height = stickyHeight + "px";
-                previewSticky.style.position = "fixed";
-                previewSticky.style.top = topOffset + "px";
-                previewSticky.style.left = (colRect.left + padLeft) + "px";
-                previewSticky.style.width = Math.max(0, colRect.width - padLeft - padRight) + "px";
-                previewSticky.style.right = "auto";
-            } else {
-                resetPreviewPosition();
-            }
-        }
-
-        window.addEventListener("scroll", updateFloatingPreview);
-        window.addEventListener("resize", updateFloatingPreview);
-        updateFloatingPreview();
-    }
 });
 </script>';
 
@@ -847,14 +773,14 @@ if (!empty($branches)) {
         }
         $branchSwitcherOptions .= '<option value="' . $switchUrl . '"' . ($switchBranch['id'] == $branchId ? ' selected' : '') . '>' . htmlspecialchars($switchLabel) . '</option>';
     }
-    $branchSwitcherHtml = '<div class="jsonld-x23 panel panel-default">
-                <div class="panel-body">
-                    <div class="jsonld-x24 form-group">
-                        <label class="jsonld-x25" for="lb-branch-switcher">Zu bearbeitender Standort:</label>
-                        <select id="lb-branch-switcher" class="form-control selectpicker" data-size="10" data-live-search="true">
+    $branchSwitcherHtml = '<div class="jsonld-gap rex-section">
+                <div class="rex-section-body">
+                    <div class="jsonld-last rex-field">
+                        <label class="rex-field-label" for="lb-branch-switcher">Zu bearbeitender Standort</label>
+                        <select id="lb-branch-switcher" class="rex-input" data-size="10" data-live-search="true">
                             ' . $branchSwitcherOptions . '
                         </select>
-                        <small class="jsonld-x26 help-block">Wechselt zum gewählten Standort. Nicht gespeicherte Eingaben gehen dabei verloren.</small>
+                        <small class="rex-field-note">Wechselt zum gewählten Standort. Nicht gespeicherte Eingaben gehen dabei verloren.</small>
                     </div>
                 </div>
             </div>
@@ -869,8 +795,8 @@ if (!empty($branches)) {
             </script>';
 }
 
-echo '<div class="row">
-    <div class="col-md-6">
+echo '<div class="jsonld-cols">
+    <div class="jsonld-col-6">
 
         ' . $branchSwitcherHtml . '
         <form method="post" id="lb-main-form">
@@ -878,45 +804,45 @@ echo '<div class="row">
             <input type="hidden" name="lb_action" value="save">
             <input type="hidden" name="domain_id" value="' . $activeDomainId . '">
             <input type="hidden" name="branch_id" value="' . $branchId . '">
-            ' . ($isFormLocked ? '<div class="jsonld-x23 alert alert-warning">Bitte legen Sie zuerst einen Standort an. Ohne Standort sind Eingaben und Speichern deaktiviert.</div>' : '') . '
+            ' . ($isFormLocked ? '<div class="jsonld-gap rex-alert" data-variant="warning">Bitte legen Sie zuerst einen Standort an. Ohne Standort sind Eingaben und Speichern deaktiviert.</div>' : '') . '
             <fieldset ' . ($isFormLocked ? 'disabled="disabled" aria-disabled="true"' : '') . '>
-            ' . (!$isFormLocked && $selectedBranch !== null ? '<p class="jsonld-x27"><i class="fa fa-map-marker"></i> Standort: <strong>' . htmlspecialchars((string) ($selectedBranch['branch_name'] ?? '')) . '</strong>' . (!empty($selectedBranch['is_main_branch']) ? ' <span class="label label-warning">Hauptstandort</span>' : '') . '</p>' : '') . '
+            ' . (!$isFormLocked && $selectedBranch !== null ? '<p class="jsonld-current"><i aria-hidden="true" class="rex-icon fa-solid fa-location-dot"></i> Standort: <strong>' . htmlspecialchars((string) ($selectedBranch['branch_name'] ?? '')) . '</strong>' . (!empty($selectedBranch['is_main_branch']) ? ' <span class="rex-badge" data-variant="warning">Hauptstandort</span>' : '') . '</p>' : '') . '
 
-            <div class="panel panel-primary">
-                <header class="panel-heading">
-                    <h1 class="panel-title">Grunddaten</h1>
+            <div class="rex-section">
+                <header class="rex-section-header">
+                    <h2 class="rex-section-title">Grunddaten</h2>
                 </header>
-                <div class="panel-body">
+                <div class="rex-section-body">
                 
-                <div class="form-group">
-                    <label for="branch_name">Standortname (intern):</label>
-                    <input type="text" name="branch_name" id="branch_name" class="form-control"
+                <div class="rex-field">
+                    <label class="rex-field-label" for="branch_name">Standortname (intern)</label>
+                    <input type="text" name="branch_name" id="branch_name" class="rex-input"
                            value="' . htmlspecialchars((string) ($selectedBranch['branch_name'] ?? '')) . '"
                            placeholder="z. B. Filiale Musterstraße">
-                    <small class="jsonld-x26 help-block">Nur zur Unterscheidung im Backend – erscheint nicht im JSON-LD.</small>
+                    <small class="rex-field-note">Nur zur Unterscheidung im Backend – erscheint nicht im JSON-LD.</small>
                 </div>
 
-                <div class="form-group">
-                    <label for="lb_name">Geschäftsname:</label>
-                    <input type="text" name="lb_name" id="lb_name" class="form-control"
+                <div class="rex-field">
+                    <label class="rex-field-label" for="lb_name">Geschäftsname</label>
+                    <input type="text" name="lb_name" id="lb_name" class="rex-input"
                            value="' . htmlspecialchars($localBusinessConfig['name'] ?? '') . '"
                            placeholder="Restaurant Zur Post">
-                    <small class="jsonld-x26 help-block">Erscheint im JSON-LD als <code>name</code>. Bei leerem Namen wird das Schema für diesen Standort deaktiviert.</small>
+                    <small class="rex-field-note">Erscheint im JSON-LD als <code>name</code>. Bei leerem Namen wird das Schema für diesen Standort deaktiviert.</small>
                 </div>
                 
-                <div class="form-group">
-                    <label for="lb_type">Geschäfts-Art:</label>
-                    <input type="text" name="lb_type" id="lb_type" class="form-control" 
+                <div class="rex-field">
+                    <label class="rex-field-label" for="lb_type">Geschäfts-Art</label>
+                    <input type="text" name="lb_type" id="lb_type" class="rex-input" 
                            value="' . htmlspecialchars($localBusinessConfig['businessType'] ?? '') . '" 
                            placeholder="EventVenue">
-                    <small class="jsonld-x26 help-block">
+                    <small class="rex-field-note">
                         Beispiele: AutoDealer, AutoRepair, Bakery, BarOrPub, BedAndBreakfast, BeautySalon, BookStore, Brewery, CafeOrCoffeeShop, ClothingStore, Dentist, Distillery, EducationalOrganization, ElectronicsStore, EventVenue, FastFoodRestaurant, Florist, FoodEstablishment, FurnitureStore, GasStation, HairSalon, HardwareStore, HealthClub, Hostel, Hotel, IceCreamShop, JewelryStore, MedicalBusiness, MedicalClinic, Motel, NailSalon, PetStore, Pharmacy, Restaurant, ShoeStore, Spa, SportsClub, Store, TouristInformationCenter, TravelAgency, VeterinaryCare, Winery.
                     </small>
                 </div>
                 
-                <div class="form-group">
-                    <label for="lb_price_range">Preisklasse:</label>
-                    <select name="lb_price_range" id="lb_price_range" class="form-control selectpicker" data-live-search="true" data-size="8">
+                <div class="rex-field">
+                    <label class="rex-field-label" for="lb_price_range">Preisklasse</label>
+                    <select name="lb_price_range" id="lb_price_range" class="rex-input" data-live-search="true" data-size="8">
                         <option value=""' . (empty($localBusinessConfig['priceRange']) ? ' selected' : '') . '>-- Nicht angeben --</option>
                         <option value="$"' . (($localBusinessConfig['priceRange'] ?? '') === '$' ? ' selected' : '') . '>$ (Günstig)</option>
                         <option value="$$"' . (($localBusinessConfig['priceRange'] ?? '') === '$$' ? ' selected' : '') . '>$$ (Moderat)</option>
@@ -925,20 +851,20 @@ echo '<div class="row">
                     </select>
                 </div>
 
-                <div class="form-group">
-                    <label for="lb_slogan">Slogan:</label>
-                    <input type="text" name="lb_slogan" id="lb_slogan" class="form-control"
+                <div class="rex-field">
+                    <label class="rex-field-label" for="lb_slogan">Slogan</label>
+                    <input type="text" name="lb_slogan" id="lb_slogan" class="rex-input"
                            value="' . htmlspecialchars($localBusinessConfig['slogan'] ?? '') . '"
                            placeholder="z. B. Ihr zuverlässiger Partner vor Ort">
                 </div>
                 </div>
             </div>
 
-            <div class="panel panel-primary">
-                <header class="panel-heading">
-                    <h1 class="panel-title">Bild/Bilder</h1>
+            <div class="rex-section">
+                <header class="rex-section-header">
+                    <h2 class="rex-section-title">Bild/Bilder</h2>
                 </header>
-                <div class="panel-body">';
+                <div class="rex-section-body">';
 
 $mediaWidget = (string) new MediaListInput(
     'lb_images',
@@ -948,115 +874,115 @@ $mediaWidget = (string) new MediaListInput(
     preview: true,
 )->render();
 
-echo '          <div class="form-group">
-                        <label for="lb_images">LocalBusiness Bilder:</label>
+echo '          <div class="rex-field">
+                        <label class="rex-field-label" for="lb_images">LocalBusiness Bilder</label>
                         ' . $mediaWidget . '
-                        <small class="jsonld-x26 help-block">
+                        <small class="rex-field-note">
                             Mehrfachauswahl erlaubt. Ausgabe in JSON-LD als <code>image</code>-Array. Empfehlung: JPG oder WEBP im Querformat (ideal 1200×900, mindestens 800×600).
                         </small>
                     </div>
                 </div>
             </div>
             
-            <div class="panel panel-primary">
-                <header class="panel-heading">
-                    <h1 class="panel-title">Standort <small class="jsonld-x26">(optional)</small></h1>
+            <div class="rex-section">
+                <header class="rex-section-header">
+                    <h2 class="rex-section-title">Standort <small>(optional)</small></h2>
                 </header>
-                <div class="panel-body">
+                <div class="rex-section-body">
                 
-                <div class="form-group">
-                    <label for="lb_street_address">Straße &amp; Hausnummer:</label>
-                    <input type="text" name="lb_street_address" id="lb_street_address" class="form-control" 
+                <div class="rex-field">
+                    <label class="rex-field-label" for="lb_street_address">Straße &amp; Hausnummer</label>
+                    <input type="text" name="lb_street_address" id="lb_street_address" class="rex-input" 
                            value="' . htmlspecialchars($localBusinessConfig['streetAddress'] ?? '') . '" 
                            placeholder="Musterstraße 123">
-                    <small class="jsonld-x26 help-block">Adresse des Geschäftsstandorts (kann von der Organisation abweichen)</small>
+                    <small class="rex-field-note">Adresse des Geschäftsstandorts (kann von der Organisation abweichen)</small>
                 </div>
                 
-                <div class="row">
-                    <div class="col-md-4">
-                        <div class="form-group">
-                            <label for="lb_postal_code">PLZ:</label>
-                            <input type="text" name="lb_postal_code" id="lb_postal_code" class="form-control" 
+                <div class="jsonld-cols">
+                    <div class="jsonld-col-4">
+                        <div class="rex-field">
+                            <label class="rex-field-label" for="lb_postal_code">PLZ</label>
+                            <input type="text" name="lb_postal_code" id="lb_postal_code" class="rex-input" 
                                    value="' . htmlspecialchars($localBusinessConfig['postalCode'] ?? '') . '" 
                                    placeholder="12345">
                         </div>
                     </div>
-                    <div class="col-md-8">
-                        <div class="form-group">
-                            <label for="lb_address_locality">Stadt:</label>
-                            <input type="text" name="lb_address_locality" id="lb_address_locality" class="form-control" 
+                    <div class="jsonld-col-8">
+                        <div class="rex-field">
+                            <label class="rex-field-label" for="lb_address_locality">Stadt</label>
+                            <input type="text" name="lb_address_locality" id="lb_address_locality" class="rex-input" 
                                    value="' . htmlspecialchars($localBusinessConfig['addressLocality'] ?? '') . '" 
                                    placeholder="München">
                         </div>
                     </div>
                 </div>
                 
-                <div class="form-group">
-                    <label for="lb_address_country">Land:</label>
-                    <input type="text" name="lb_address_country" id="lb_address_country" class="form-control" 
+                <div class="rex-field">
+                    <label class="rex-field-label" for="lb_address_country">Land</label>
+                    <input type="text" name="lb_address_country" id="lb_address_country" class="rex-input" 
                            value="' . htmlspecialchars($localBusinessConfig['addressCountry'] ?? '') . '" 
                            placeholder="DE">
-                    <small class="jsonld-x26 help-block">ISO 3166-1 Alpha-2 Code (z.B. DE, AT, CH)</small>
+                    <small class="rex-field-note">ISO 3166-1 Alpha-2 Code (z.B. DE, AT, CH)</small>
                 </div>
                 
-                <hr class="jsonld-x28">
+                <hr class="jsonld-gap">
                 
-                <div class="form-group">
-                    <label for="lb_coordinates">Koordinaten:</label>
-                    <input type="text" name="lb_coordinates" id="lb_coordinates" class="form-control" 
+                <div class="rex-field">
+                    <label class="rex-field-label" for="lb_coordinates">Koordinaten</label>
+                    <input type="text" name="lb_coordinates" id="lb_coordinates" class="rex-input" 
                            value="' . htmlspecialchars($localBusinessConfig['coordinates'] ?? '') . '" 
                            placeholder="52.5200, 13.4050">
-                    <small class="jsonld-x26 help-block">Format: Breitengrad, Längengrad (Google Maps)</small>
+                    <small class="rex-field-note">Format: Breitengrad, Längengrad (Google Maps)</small>
                 </div>
 
-                <div class="form-group">
-                    <label for="lb_has_map">Karten-URL (hasMap):</label>
-                    <input type="url" name="lb_has_map" id="lb_has_map" class="form-control"
+                <div class="rex-field">
+                    <label class="rex-field-label" for="lb_has_map">Karten-URL (hasMap)</label>
+                    <input type="url" name="lb_has_map" id="lb_has_map" class="rex-input"
                            value="' . htmlspecialchars($localBusinessConfig['hasMap'] ?? '') . '"
                            placeholder="https://maps.google.com/?q=...">
                 </div>
 
-                <div class="form-group">
-                    <label for="lb_area_served">Servicegebiet des Standorts (LocalBusiness areaServed):</label>
-                    <input type="text" name="lb_area_served" id="lb_area_served" class="form-control"
+                <div class="rex-field">
+                    <label class="rex-field-label" for="lb_area_served">Servicegebiet des Standorts (LocalBusiness areaServed)</label>
+                    <input type="text" name="lb_area_served" id="lb_area_served" class="rex-input"
                            value="' . htmlspecialchars($localBusinessConfig['areaServed'] ?? '') . '"
                            placeholder="München, Dachau, Fürstenfeldbruck">
-                    <small class="jsonld-x26 help-block">Beschreibt das Servicegebiet des Standorts selbst (nicht der Kontaktstelle).</small>
+                    <small class="rex-field-note">Beschreibt das Servicegebiet des Standorts selbst (nicht der Kontaktstelle).</small>
                 </div>
                 </div>
             </div>
 
-            <div class="panel panel-primary">
-                <header class="panel-heading">
-                    <h1 class="panel-title">Öffnungszeiten-Spezifikation</h1>
+            <div class="rex-section">
+                <header class="rex-section-header">
+                    <h2 class="rex-section-title">Öffnungszeiten-Spezifikation</h2>
                 </header>
-                <div class="panel-body">
+                <div class="rex-section-body">
                     ' . Ui::openingHours($openingHoursRows) . '
                 </div>
             </div>
 
-            <div class="panel panel-primary">
-                <header class="panel-heading">
-                    <h1 class="panel-title">ContactPoint</h1>
+            <div class="rex-section">
+                <header class="rex-section-header">
+                    <h2 class="rex-section-title">ContactPoint</h2>
                 </header>
-                <div class="panel-body">
-                <div class="form-group">
-                    <label for="lb_contactpoint_phone">Telefon:</label>
-                    <input type="tel" name="lb_contactpoint_phone" id="lb_contactpoint_phone" class="form-control"
+                <div class="rex-section-body">
+                <div class="rex-field">
+                    <label class="rex-field-label" for="lb_contactpoint_phone">Telefon</label>
+                    <input type="tel" name="lb_contactpoint_phone" id="lb_contactpoint_phone" class="rex-input"
                            value="' . htmlspecialchars($localBusinessConfig['contactPoint']['telephone'] ?? ($localBusinessConfig['telephone'] ?? '')) . '"
                            placeholder="+43 (0) 1 330 46 59">
                 </div>
 
-                <div class="form-group">
-                    <label for="lb_contactpoint_email">E-Mail:</label>
-                    <input type="email" name="lb_contactpoint_email" id="lb_contactpoint_email" class="form-control"
+                <div class="rex-field">
+                    <label class="rex-field-label" for="lb_contactpoint_email">E-Mail</label>
+                    <input type="email" name="lb_contactpoint_email" id="lb_contactpoint_email" class="rex-input"
                            value="' . htmlspecialchars($localBusinessConfig['contactPoint']['email'] ?? '') . '"
                            placeholder="wien@myshop.com">
                 </div>
 
-                <div class="form-group">
-                    <label for="lb_contactpoint_type">Kontakt-Art:</label>
-                    <select name="lb_contactpoint_type" id="lb_contactpoint_type" class="form-control selectpicker" data-live-search="true" data-size="8">';
+                <div class="rex-field">
+                    <label class="rex-field-label" for="lb_contactpoint_type">Kontakt-Art</label>
+                    <select name="lb_contactpoint_type" id="lb_contactpoint_type" class="rex-input" data-live-search="true" data-size="8">';
 $contactPointType = $localBusinessConfig['contactPoint']['contactType'] ?? '';
 echo '              <option value=""' . ($contactPointType === '' ? ' selected' : '') . '>Bitte wählen</option>
                         <option value="customer service"' . ($contactPointType === 'customer service' ? ' selected' : '') . '>Kundenservice</option>
@@ -1065,62 +991,62 @@ echo '              <option value=""' . ($contactPointType === '' ? ' selected' 
                     </select>
                 </div>
 
-                <div class="form-group">
-                    <label for="lb_contactpoint_language">Sprache (availableLanguage):</label>
-                    <input type="text" name="lb_contactpoint_language" id="lb_contactpoint_language" class="form-control"
+                <div class="rex-field">
+                    <label class="rex-field-label" for="lb_contactpoint_language">Sprache (availableLanguage)</label>
+                    <input type="text" name="lb_contactpoint_language" id="lb_contactpoint_language" class="rex-input"
                            value="' . htmlspecialchars(is_array($localBusinessConfig['contactPoint']['availableLanguage'] ?? null) ? implode(', ', $localBusinessConfig['contactPoint']['availableLanguage']) : ($localBusinessConfig['contactPoint']['availableLanguage'] ?? '')) . '"
                            placeholder="de, en">
-                    <small class="jsonld-x26 help-block">Mehrere Werte kommagetrennt oder je Zeile, z. B. de, en.</small>
+                    <small class="rex-field-note">Mehrere Werte kommagetrennt oder je Zeile, z. B. de, en.</small>
                 </div>
 
-                <div class="form-group">
-                    <label for="lb_contactpoint_area_served">Servicegebiet der Kontaktstelle (areaServed):</label>
-                    <input type="text" name="lb_contactpoint_area_served" id="lb_contactpoint_area_served" class="form-control"
+                <div class="rex-field">
+                    <label class="rex-field-label" for="lb_contactpoint_area_served">Servicegebiet der Kontaktstelle (areaServed)</label>
+                    <input type="text" name="lb_contactpoint_area_served" id="lb_contactpoint_area_served" class="rex-input"
                            value="' . htmlspecialchars(is_array($localBusinessConfig['contactPoint']['areaServed'] ?? null) ? implode(', ', $localBusinessConfig['contactPoint']['areaServed']) : ($localBusinessConfig['contactPoint']['areaServed'] ?? '')) . '"
                            placeholder="Bayern, München, DE, AT">
-                    <small class="jsonld-x26 help-block">Optional separat vom Standort-Servicegebiet pflegen. Mehrere Werte kommagetrennt oder je Zeile.</small>
+                    <small class="rex-field-note">Optional separat vom Standort-Servicegebiet pflegen. Mehrere Werte kommagetrennt oder je Zeile.</small>
                 </div>
                 </div>
             </div>
 
-            <div class="panel panel-primary">
-                <header class="panel-heading">
-                    <h1 class="panel-title">Erweiterte Angaben</h1>
+            <div class="rex-section">
+                <header class="rex-section-header">
+                    <h2 class="rex-section-title">Erweiterte Angaben</h2>
                 </header>
-                <div class="panel-body">
-                    <div class="form-group">
-                        <label for="lb_payment_accepted">Zahlungsarten (paymentAccepted):</label>
-                        <input type="text" name="lb_payment_accepted" id="lb_payment_accepted" class="form-control"
+                <div class="rex-section-body">
+                    <div class="rex-field">
+                        <label class="rex-field-label" for="lb_payment_accepted">Zahlungsarten (paymentAccepted)</label>
+                        <input type="text" name="lb_payment_accepted" id="lb_payment_accepted" class="rex-input"
                                value="' . htmlspecialchars($localBusinessConfig['paymentAccepted'] ?? '') . '"
                                placeholder="Cash, EC, Visa, Mastercard">
                     </div>
 
-                    <div class="form-group">
-                        <label for="lb_currencies_accepted">Akzeptierte Währungen (currenciesAccepted):</label>
-                        <input type="text" name="lb_currencies_accepted" id="lb_currencies_accepted" class="form-control"
+                    <div class="rex-field">
+                        <label class="rex-field-label" for="lb_currencies_accepted">Akzeptierte Währungen (currenciesAccepted)</label>
+                        <input type="text" name="lb_currencies_accepted" id="lb_currencies_accepted" class="rex-input"
                                value="' . htmlspecialchars($localBusinessConfig['currenciesAccepted'] ?? '') . '"
                                placeholder="EUR">
                     </div>
 
-                    <div class="form-group">
-                        <label for="lb_knows_language">Sprachen (knowsLanguage):</label>
-                        <input type="text" name="lb_knows_language" id="lb_knows_language" class="form-control"
+                    <div class="rex-field">
+                        <label class="rex-field-label" for="lb_knows_language">Sprachen (knowsLanguage)</label>
+                        <input type="text" name="lb_knows_language" id="lb_knows_language" class="rex-input"
                                value="' . htmlspecialchars(implode(', ', (array) ($localBusinessConfig['knowsLanguage'] ?? []))) . '"
                                placeholder="de, en, it">
-                        <small class="jsonld-x26 help-block">Kommagetrennt, z. B. de, en.</small>
+                        <small class="rex-field-note">Kommagetrennt, z. B. de, en.</small>
                     </div>
                 </div>
             </div>
 
-            <div class="panel panel-primary">
-                <header class="panel-heading">
-                    <h1 class="panel-title">Custom Angaben</h1>
+            <div class="rex-section">
+                <header class="rex-section-header">
+                    <h2 class="rex-section-title">Custom Angaben</h2>
                 </header>
-                <div class="panel-body">
-                    <div class="form-group">
-                        <label for="lb_custom_jsonld_raw">Zusätzliche JSON-LD Felder (JSON-Objekt):</label>
-                        <textarea name="lb_custom_jsonld_raw" id="lb_custom_jsonld_raw" class="form-control" rows="8" placeholder="{&#10;  &quot;keywords&quot;: [&quot;jsonld&quot;, &quot;seo&quot;],&#10;  &quot;additionalType&quot;: &quot;https://example.com/types/custom&quot;&#10;}">' . htmlspecialchars((string) ($localBusinessConfig['custom_jsonld_raw'] ?? '')) . '</textarea>
-                        <small id="lb_custom_jsonld_help" class="jsonld-x26 help-block">Optionales JSON-Objekt mit Zusatzfeldern. @context, @type und @id werden ignoriert.</small>
+                <div class="rex-section-body">
+                    <div class="rex-field">
+                        <label class="rex-field-label" for="lb_custom_jsonld_raw">Zusätzliche JSON-LD Felder (JSON-Objekt)</label>
+                        <textarea name="lb_custom_jsonld_raw" id="lb_custom_jsonld_raw" class="rex-input" rows="8" placeholder="{&#10;  &quot;keywords&quot;: [&quot;jsonld&quot;, &quot;seo&quot;],&#10;  &quot;additionalType&quot;: &quot;https://example.com/types/custom&quot;&#10;}">' . htmlspecialchars((string) ($localBusinessConfig['custom_jsonld_raw'] ?? '')) . '</textarea>
+                        <small id="lb_custom_jsonld_help" class="rex-field-note">Optionales JSON-Objekt mit Zusatzfeldern. @context, @type und @id werden ignoriert.</small>
                     </div>
                 </div>
             </div>
@@ -1130,29 +1056,29 @@ echo '              <option value=""' . ($contactPointType === '' ? ' selected' 
         </form>
     </div>
     
-    <div class="col-md-6 jsonld-preview-col">
+    <div class="jsonld-col-6 jsonld-preview-col">
         
-        <div class="jsonld-x29 panel panel-primary">
-            <header class="panel-heading">
-                <h1 class="panel-title">Standorte verwalten</h1>
+        <div class="rex-section">
+            <header class="rex-section-header">
+                <h2 class="rex-section-title">Standorte verwalten</h2>
             </header>
-            <div class="panel-body">
+            <div class="rex-section-body">
                 
-                <div class="jsonld-x23 row">
-                    <div class="col-md-12">
-                        <form class="jsonld-x30" method="post">
+                <div class="jsonld-gap jsonld-cols">
+                    <div class="jsonld-col-12">
+                        <form class="jsonld-inline" method="post">
                             ' . $csrfTokenField . '
                             <input type="hidden" name="lb_action" value="create_branch">
-                            <input type="text" name="branch_name" class="jsonld-x31 form-control" placeholder="Standortname (z.B. Standort Musterstraße 15)" required>
-                            <button type="submit" class="btn btn-success">Neuen Standort anlegen</button>
+                            <input type="text" name="branch_name" class="jsonld-grow rex-input" placeholder="Standortname (z.B. Standort Musterstraße 15)" required>
+                            <button type="submit" class="rex-button" data-variant="primary">Neuen Standort anlegen</button>
                         </form>
                     </div>
                 </div>';
 
 // Liste aller Standorte
 if (!empty($branches)) {
-    echo '<table class="table table-striped">';
-    echo '<thead><tr><th class="jsonld-x32">Name</th><th class="jsonld-x33">Aktionen</th></tr></thead>';
+    echo '<table class="rex-table">';
+    echo '<thead><tr><th class="jsonld-small">Name</th><th class="jsonld-small jsonld-end">Aktionen</th></tr></thead>';
     echo '<tbody>';
     
     foreach ($branches as $branch) {
@@ -1162,96 +1088,70 @@ if (!empty($branches)) {
         
         echo '<tr>';
         if ($isSelected) {
-            echo '<td><strong class="jsonld-x34">' . htmlspecialchars((string) ($branch['branch_name'] ?? '')) . '</strong></td>';
+            echo '<td><strong>' . htmlspecialchars((string) ($branch['branch_name'] ?? '')) . '</strong></td>';
         } else {
             echo '<td>' . htmlspecialchars((string) ($branch['branch_name'] ?? '')) . '</td>';
         }
-        echo '<td class="jsonld-x4">';
+        echo '<td class="jsonld-end">';
         
         // Hauptstandort-Icon
         if ($branch['is_main_branch']) {
             // Aktives Hauptstandort-Icon (gold/warning)
-            echo '<button type="button" class="btn btn-warning" disabled title="Ist Hauptstandort"><i class="fa fa-star"></i></button> ';
+            echo '<button type="button" class="rex-button" disabled title="Ist Hauptstandort" aria-label="Ist Hauptstandort"><i aria-hidden="true" class="rex-icon fa-solid fa-star"></i></button> ';
         } else {
             // Inaktives Icon - Button zum Setzen als Hauptstandort
-            echo '<form class="jsonld-x3" method="post">';
+            echo '<form class="jsonld-inline-form" method="post">';
             echo $csrfTokenField;
             echo '<input type="hidden" name="lb_action" value="set_main_branch">';
             echo '<input type="hidden" name="branch_id" value="' . $branch['id'] . '">';
-            echo '<button type="submit" class="btn btn-default" title="Als Hauptstandort setzen"><i class="fa fa-star-o"></i></button>';
+            echo '<button type="submit" class="rex-button" title="Als Hauptstandort setzen" aria-label="Als Hauptstandort setzen"><i aria-hidden="true" class="rex-icon fa-regular fa-star"></i></button>';
             echo '</form> ';
         }
         
         // Löschen-Button
         if ($branch['is_main_branch']) {
             // Deaktivierter Löschen-Button für Hauptstandort
-            echo '<button type="button" class="btn btn-default" disabled title="Hauptstandort kann nicht gelöscht werden"><i class="fa fa-trash"></i></button> ';
+            echo '<button type="button" class="rex-button" disabled title="Hauptstandort kann nicht gelöscht werden" aria-label="Hauptstandort kann nicht gelöscht werden"><i aria-hidden="true" class="rex-icon fa-solid fa-trash"></i></button> ';
         } else {
             // Aktiver Löschen-Button für normale Standorte
-            echo '<form class="jsonld-x3" method="post" data-jsonld-confirm="Standort wirklich löschen?">';
+            echo '<form class="jsonld-inline-form" method="post" data-jsonld-confirm="Standort wirklich löschen?">';
             echo $csrfTokenField;
             echo '<input type="hidden" name="lb_action" value="delete_branch">';
             echo '<input type="hidden" name="branch_id" value="' . $branch['id'] . '">';
-            echo '<button type="submit" class="btn btn-danger"><i class="fa fa-trash"></i></button>';
+            echo '<button type="submit" class="rex-button" data-variant="danger" title="Standort löschen" aria-label="Standort löschen"><i aria-hidden="true" class="rex-icon fa-solid fa-trash"></i></button>';
             echo '</form> ';
         }
         
         // Bearbeiten-Button
-        echo '<a href="' . Url::currentBackendPage(['branch_id' => $branch['id']]) . '" class="btn btn-info"><i class="fa fa-edit"></i></a>';
+        echo '<a href="' . Url::currentBackendPage(['branch_id' => $branch['id']]) . '" class="rex-button" title="Standort bearbeiten" aria-label="Standort bearbeiten"><i aria-hidden="true" class="rex-icon fa-solid fa-pen"></i></a>';
         echo '</td>';
         echo '</tr>';
     }
     
     echo '</tbody></table>';
 } else {
-    echo '<div class="alert alert-info">Noch keine Standorte angelegt. Erstellen Sie zuerst einen Standort oben. Erst danach sind Formular und Speichern verfügbar.</div>';
+    echo '<div class="rex-alert" data-variant="info">Noch keine Standorte angelegt. Erstellen Sie zuerst einen Standort oben. Erst danach sind Formular und Speichern verfügbar.</div>';
 }
-
-
 
 echo '            </div>
         </div>
         
         <div class="jsonld-preview-sticky">
-        <pre class="jsonld-x35" id="json-preview">
+        <pre id="json-preview">
 Geben Sie Daten ein um eine Vorschau zu sehen...
         </pre>
         </div>
     </div>
 </div>
 
-<style nonce="' . Response::getNonce() . '">
-#jsonld-manager .rex-form-panel-footer {
-    padding: 12px !important;
-    background: rgba(0, 0, 0, .28) !important;
-    border-top: 1px solid rgba(255, 255, 255, .08) !important;
-    display: flex !important;
-    justify-content: flex-end !important;
-    align-items: center !important;
-}
-#jsonld-manager .rex-form-panel-footer .btn-toolbar {
-    margin: 0 !important;
-    width: auto !important;
-    float: none !important;
-}
-#jsonld-manager .rex-form-panel-footer .btn {
-    font-size: 14px;
-    line-height: 1.3;
-    padding-top: 7px;
-    padding-bottom: 7px;
-    float: none !important;
-}
-</style>
-
 <div id="jsonld-manager">
-<div class="rex-form-panel-footer">
-  <div class="btn-toolbar">
-        <button type="submit" form="lb-main-form" name="localbusiness_save" class="btn btn-apply" value="1" ' . ($isFormLocked ? 'disabled="disabled" title="Bitte zuerst einen Standort anlegen"' : '') . '>Speichern</button>
+<div class="rex-section rex-section-footer jsonld-footer">
+  <div>
+        <button type="submit" form="lb-main-form" name="localbusiness_save" class="rex-button" data-variant="primary" value="1" ' . ($isFormLocked ? 'disabled="disabled" title="Bitte zuerst einen Standort anlegen"' : '') . '>Speichern</button>
   </div>
 </div>
 </div>';
 
 $content = ob_get_clean();
 
-echo Ui::section('LocalBusiness Schema', $content);
-?>
+echo $content;

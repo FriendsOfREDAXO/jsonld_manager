@@ -292,7 +292,10 @@ function jsonld_ei_apply_import(array $data, array $opts): array
         $targetDomainId = null;
         if ($scope === 'domain' || $scope === 'domain_clang') {
             $host = (string) ($entry['domain_host'] ?? '');
-            $mapped = $domainMap[$host] ?? 'skip';
+            // ohne YRewrite-Domains gibt es keinen Host, nur die Standard-Domain
+            $mapped = $host === '' && !DomainConfig::isMultiDomain()
+                ? (string) DomainConfig::getActiveDomainId()
+                : ($domainMap[$host] ?? 'skip');
             if ($mapped === 'skip' || $mapped === '') {
                 $add('warning', 'Übersprungen: „' . $base . '“ für Domain „' . ($host !== '' ? $host : '?') . '“ (keine Zuordnung).');
                 $stats['config_skipped']++;
@@ -627,12 +630,12 @@ if ($func === 'jsonld_import_apply') {
 
                 $rows = '';
                 foreach ($result['lines'] as $line) {
-                    $cls = ['success' => 'text-success', 'warning' => 'text-warning', 'error' => 'text-danger'][$line['level']] ?? '';
+                    $cls = ['success' => 'jsonld-ok', 'warning' => 'jsonld-warn', 'error' => 'jsonld-bad'][$line['level']] ?? '';
                     $rows .= '<li class="' . $cls . '">' . escape($line['text']) . '</li>';
                 }
                 if ($rows !== '') {
-                    $message .= '<div class="panel panel-default"><div class="panel-heading"><strong>Import-Bericht</strong></div>'
-                        . '<div class="panel-body"><ul class="jsonld-x40">' . $rows . '</ul></div></div>';
+                    $message .= '<div class="rex-section"><div class="rex-section-header"><strong>Import-Bericht</strong></div>'
+                        . '<div class="rex-section-body"><ul class="jsonld-report">' . $rows . '</ul></div></div>';
                 }
             }
         }
@@ -651,39 +654,39 @@ $availableTemplates = jsonld_ei_templates();
 ob_start();
 ?>
 
-<div class="row">
-    <div class="col-md-6">
-        <div class="panel panel-primary">
-            <header class="panel-heading"><h1 class="panel-title">Export</h1></header>
-            <div class="panel-body">
-                <p class="help-block">
+<div class="jsonld-cols">
+    <div class="jsonld-col-6">
+        <div class="rex-section">
+            <header class="rex-section-header"><h2 class="rex-section-title">Export</h2></header>
+            <div class="rex-section-body">
+                <p class="rex-field-note">
                     Exportiert globale Schemas (Organization, WebSite, Person, LocalBusiness), LocalBusiness-Standorte,
                     Grundeinstellungen und llms.txt als JSON-Datei. Artikelbezogene Zuordnungen sind nicht enthalten.
                 </p>
                 <form method="post" action="">
                     <input type="hidden" name="func" value="jsonld_export">
                     <?= $csrfTokenField ?>
-                    <button type="submit" class="btn btn-primary"><i class="fa fa-download"></i> Export herunterladen</button>
+                    <button type="submit" class="rex-button" data-variant="primary"><i class="rex-icon fa-solid fa-download"></i> Export herunterladen</button>
                 </form>
             </div>
         </div>
     </div>
 
-    <div class="col-md-6">
-        <div class="panel panel-primary">
-            <header class="panel-heading"><h1 class="panel-title">Import</h1></header>
-            <div class="panel-body">
-                <p class="help-block">
+    <div class="jsonld-col-6">
+        <div class="rex-section">
+            <header class="rex-section-header"><h2 class="rex-section-title">Import</h2></header>
+            <div class="rex-section-body">
+                <p class="rex-field-note">
                     Exportdatei hochladen. Im nächsten Schritt ordnen Sie Domains, Sprachen und Templates zu –
                     alles, was nicht passt, wird übersprungen und im Bericht aufgeführt.
                 </p>
                 <form method="post" action="" enctype="multipart/form-data">
                     <input type="hidden" name="func" value="jsonld_import_preview">
                     <?= $csrfTokenField ?>
-                    <div class="form-group">
-                        <input type="file" name="import_file" accept="application/json,.json" class="form-control">
+                    <div class="rex-field">
+                        <input type="file" name="import_file" accept="application/json,.json" class="rex-input">
                     </div>
-                    <button type="submit" class="btn btn-default"><i class="fa fa-upload"></i> Datei prüfen</button>
+                    <button type="submit" class="rex-button"><i class="rex-icon fa-solid fa-upload"></i> Datei prüfen</button>
                 </form>
             </div>
         </div>
@@ -751,10 +754,10 @@ ob_start();
         <?= $csrfTokenField ?>
         <input type="hidden" name="import_payload" value="<?= escape($previewPayload) ?>">
 
-        <div class="panel panel-primary">
-            <header class="panel-heading"><h1 class="panel-title">Import vorbereiten</h1></header>
-            <div class="panel-body">
-                <p class="jsonld-x24 help-block">
+        <div class="rex-section">
+            <header class="rex-section-header"><h2 class="rex-section-title">Import vorbereiten</h2></header>
+            <div class="rex-section-body">
+                <p class="jsonld-last rex-field-note">
                     Quelle: <strong><?= escape((string) ($meta['server'] ?? '?')) ?></strong>
                     &middot; Addon <?= escape((string) ($meta['addon_version'] ?? '?')) ?>
                     &middot; REDAXO <?= escape((string) ($meta['redaxo_version'] ?? '?')) ?>
@@ -763,29 +766,29 @@ ob_start();
             </div>
         </div>
 
-        <div class="panel panel-primary">
-            <header class="panel-heading"><h1 class="panel-title">1. Bereiche wählen</h1></header>
-            <div class="panel-body">
-                <div class="checkbox"><label><input type="checkbox" name="import_scopes[]" value="schemas" checked> Globale Schemas <span class="text-muted">(<?= (int) $blockCounts['schemas'] ?> Einträge)</span></label></div>
-                <div class="checkbox"><label><input type="checkbox" name="import_scopes[]" value="branches" checked> LocalBusiness-Standorte <span class="text-muted">(<?= count($previewData['branches']) ?>)</span></label></div>
-                <div class="checkbox"><label><input type="checkbox" name="import_scopes[]" value="settings" checked> Grundeinstellungen <span class="text-muted">(<?= (int) $blockCounts['settings'] ?>)</span></label></div>
-                <div class="checkbox"><label><input type="checkbox" name="import_scopes[]" value="llms"<?= $blockCounts['llms'] > 0 ? ' checked' : '' ?>> llms.txt-Inhalte <span class="text-muted">(<?= (int) $blockCounts['llms'] ?>)</span></label></div>
-                <div class="jsonld-x24 checkbox"><label><input type="checkbox" name="import_scopes[]" value="legacy"<?= $blockCounts['legacy'] > 0 ? ' checked' : '' ?>> Legacy-Meta-Rohdaten <span class="text-muted">(<?= (int) $blockCounts['legacy'] ?>)</span></label></div>
+        <div class="rex-section">
+            <header class="rex-section-header"><h2 class="rex-section-title">1. Bereiche wählen</h2></header>
+            <div class="rex-section-body">
+                <div class="rex-check"><label><input type="checkbox" name="import_scopes[]" value="schemas" checked> Globale Schemas <span class="rex-u-text-muted">(<?= (int) $blockCounts['schemas'] ?> Einträge)</span></label></div>
+                <div class="rex-check"><label><input type="checkbox" name="import_scopes[]" value="branches" checked> LocalBusiness-Standorte <span class="rex-u-text-muted">(<?= count($previewData['branches']) ?>)</span></label></div>
+                <div class="rex-check"><label><input type="checkbox" name="import_scopes[]" value="settings" checked> Grundeinstellungen <span class="rex-u-text-muted">(<?= (int) $blockCounts['settings'] ?>)</span></label></div>
+                <div class="rex-check"><label><input type="checkbox" name="import_scopes[]" value="llms"<?= $blockCounts['llms'] > 0 ? ' checked' : '' ?>> llms.txt-Inhalte <span class="rex-u-text-muted">(<?= (int) $blockCounts['llms'] ?>)</span></label></div>
+                <div class="jsonld-last rex-check"><label><input type="checkbox" name="import_scopes[]" value="legacy"<?= $blockCounts['legacy'] > 0 ? ' checked' : '' ?>> Legacy-Meta-Rohdaten <span class="rex-u-text-muted">(<?= (int) $blockCounts['legacy'] ?>)</span></label></div>
             </div>
         </div>
 
         <?php if ($usedClangCodes): ?>
-            <div class="panel panel-primary">
-                <header class="panel-heading"><h1 class="panel-title">2. Sprachen zuordnen</h1></header>
-                <div class="panel-body">
-                    <table class="jsonld-x24 table table-striped">
-                        <thead><tr><th class="jsonld-x41">Quelle (Code)</th><th>Ziel</th></tr></thead>
+            <div class="rex-section">
+                <header class="rex-section-header"><h2 class="rex-section-title">2. Sprachen zuordnen</h2></header>
+                <div class="rex-section-body">
+                    <table class="jsonld-last rex-table">
+                        <thead><tr><th class="jsonld-source">Quelle (Code)</th><th>Ziel</th></tr></thead>
                         <tbody>
                         <?php foreach (array_keys($usedClangCodes) as $code): ?>
                             <tr>
-                                <td class="jsonld-x42"><code><?= escape($code) ?></code></td>
+                                <td><code><?= escape($code) ?></code></td>
                                 <td>
-                                    <select name="clang_map[<?= escape($code) ?>]" class="form-control">
+                                    <select name="clang_map[<?= escape($code) ?>]" class="rex-input">
                                         <?php foreach ($availableClangs as $clang): ?>
                                             <option value="<?= (int) $clang->id ?>"<?= isset($targetClangsByCode[$code]) && $targetClangsByCode[$code] === $clang->id ? ' selected' : '' ?>>
                                                 <?= escape($clang->name . ' (' . $clang->code . ')') ?>
@@ -803,23 +806,23 @@ ob_start();
         <?php endif; ?>
 
         <?php if ($usedDomainHosts): ?>
-            <div class="panel panel-primary">
-                <header class="panel-heading"><h1 class="panel-title">3. Domains zuordnen</h1></header>
-                <div class="panel-body">
+            <div class="rex-section">
+                <header class="rex-section-header"><h2 class="rex-section-title">3. Domains zuordnen</h2></header>
+                <div class="rex-section-body">
                     <?php if (!$availableDomains): ?>
-                        <p class="jsonld-x24 help-block">Diese Installation hat keine YRewrite-Domains. Domain-gebundene Angaben werden als global importiert.</p>
+                        <p class="jsonld-last rex-field-note">Diese Installation hat keine YRewrite-Domains. Domain-gebundene Angaben werden als global importiert.</p>
                         <?php foreach (array_keys($usedDomainHosts) as $host): ?>
                             <input type="hidden" name="domain_map[<?= escape($host) ?>]" value="global">
                         <?php endforeach; ?>
                     <?php else: ?>
-                        <table class="jsonld-x24 table table-striped">
-                            <thead><tr><th class="jsonld-x41">Quelle (Host)</th><th>Ziel</th></tr></thead>
+                        <table class="jsonld-last rex-table">
+                            <thead><tr><th class="jsonld-source">Quelle (Host)</th><th>Ziel</th></tr></thead>
                             <tbody>
                             <?php foreach (array_keys($usedDomainHosts) as $host): ?>
                                 <tr>
-                                    <td class="jsonld-x42"><code><?= escape($host) ?></code></td>
+                                    <td><code><?= escape($host) ?></code></td>
                                     <td>
-                                        <select name="domain_map[<?= escape($host) ?>]" class="form-control">
+                                        <select name="domain_map[<?= escape($host) ?>]" class="rex-input">
                                             <?php foreach ($availableDomains as $did => $dhost): ?>
                                                 <option value="<?= (int) $did ?>"<?= isset($targetDomainsByHost[$host]) && $targetDomainsByHost[$host] === $did ? ' selected' : '' ?>>
                                                     <?= escape($dhost) ?>
@@ -839,17 +842,17 @@ ob_start();
         <?php endif; ?>
 
         <?php if ($usedTemplateNames): ?>
-            <div class="panel panel-primary">
-                <header class="panel-heading"><h1 class="panel-title">4. Templates zuordnen <small>(Grundeinstellungen)</small></h1></header>
-                <div class="panel-body">
-                    <table class="jsonld-x24 table table-striped">
-                        <thead><tr><th class="jsonld-x41">Quelle (Name)</th><th>Ziel</th></tr></thead>
+            <div class="rex-section">
+                <header class="rex-section-header"><h2 class="rex-section-title">4. Templates zuordnen <small>(Grundeinstellungen)</small></h2></header>
+                <div class="rex-section-body">
+                    <table class="jsonld-last rex-table">
+                        <thead><tr><th class="jsonld-source">Quelle (Name)</th><th>Ziel</th></tr></thead>
                         <tbody>
                         <?php foreach (array_map(strval(...), array_keys($usedTemplateNames)) as $tname): ?>
                             <tr>
-                                <td class="jsonld-x42"><?= escape($tname) ?></td>
+                                <td><?= escape($tname) ?></td>
                                 <td>
-                                    <select name="template_map[<?= escape($tname) ?>]" class="form-control">
+                                    <select name="template_map[<?= escape($tname) ?>]" class="rex-input">
                                         <?php foreach ($availableTemplates as $tid => $targetName): ?>
                                             <option value="<?= escape((string) $tid) ?>"<?= isset($targetTemplatesByName[$tname]) && $targetTemplatesByName[$tname] === $tid ? ' selected' : '' ?>>
                                                 <?= escape($targetName . ' (' . $tid . ')') ?>
@@ -866,22 +869,22 @@ ob_start();
             </div>
         <?php endif; ?>
 
-        <div class="panel panel-danger">
-            <header class="panel-heading"><h1 class="panel-title"><i class="rex-icon fa-exclamation-triangle"></i> Vorhandene Daten werden ersetzt</h1></header>
-            <div class="panel-body">
-                <ul class="jsonld-x43">
+        <div class="rex-section" data-variant="danger">
+            <header class="rex-section-header"><h2 class="rex-section-title"><i class="rex-icon fa-triangle-exclamation"></i> Vorhandene Daten werden ersetzt</h2></header>
+            <div class="rex-section-body">
+                <ul class="jsonld-list">
                     <li>Für jeden importierten Config-Eintrag wird der <strong>bestehende</strong> Wert der Zielinstallation überschrieben (Organization-, WebSite-, Person-, LocalBusiness-Schema, Grundeinstellungen, llms.txt – je nach Auswahl und Zuordnung).</li>
                     <li>Bei „LocalBusiness-Standorte“ wird jede Ziel-Sprache/-Domain, die aus der Datei Standorte erhält, mit der Datei abgeglichen: gleichnamige Standorte werden <strong>überschrieben</strong> (ID bleibt erhalten), fehlende <strong>neu angelegt</strong>, in der Datei nicht mehr enthaltene <strong>gelöscht</strong>.</li>
                     <li>Nicht zuzuordnende Domains/Sprachen/Templates werden übersprungen – die zugehörigen Zieldaten bleiben dann unverändert.</li>
                 </ul>
-                <div class="jsonld-x44 checkbox">
+                <div class="rex-check">
                     <label><input type="checkbox" name="import_confirm" id="import_confirm" value="1"> <strong>Ich habe verstanden, dass die oben genannten vorhandenen Daten ersetzt werden.</strong></label>
                 </div>
             </div>
         </div>
 
-        <div class="jsonld-x22 rex-form-panel-footer">
-            <button type="submit" class="btn btn-danger" id="import_apply_btn" disabled
+        <div class="rex-section rex-section-footer jsonld-footer">
+            <button type="submit" class="rex-button" data-variant="danger" id="import_apply_btn" disabled
                     data-jsonld-confirm="Import jetzt ausführen? Vorhandene Daten in den gewählten Bereichen werden ersetzt.">
                 Import ausführen
             </button>
@@ -902,4 +905,4 @@ ob_start();
 <?php
 $content = ob_get_clean();
 
-echo Ui::section('Export / Import', $content);
+echo $content;

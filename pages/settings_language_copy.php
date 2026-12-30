@@ -176,11 +176,11 @@ ob_start();
     <input type="hidden" name="func" value="copy_language_content">
     <?= $csrfTokenField ?>
 
-    <div class="row">
-        <div class="col-md-6">
-            <div class="form-group">
-                <label for="copy_source_clang_id" class="control-label">Quellsprache</label>
-                <select name="copy_source_clang_id" id="copy_source_clang_id" class="form-control selectpicker" data-live-search="true" data-size="8">
+    <div class="jsonld-cols">
+        <div class="jsonld-col-6">
+            <div class="rex-field">
+                <label class="rex-field-label" for="copy_source_clang_id">Quellsprache</label>
+                <select name="copy_source_clang_id" id="copy_source_clang_id" class="rex-input" data-live-search="true" data-size="8">
                     <option value="">Bitte wählen</option>
                     <?php foreach ($availableClangs as $clang): ?>
                         <option value="<?= (int) $clang->id ?>"><?= htmlspecialchars((string) $clang->name) ?> (ID <?= (int) $clang->id ?>)</option>
@@ -188,10 +188,10 @@ ob_start();
                 </select>
             </div>
         </div>
-        <div class="col-md-6">
-            <div class="form-group">
-                <label for="copy_target_clang_id" class="control-label">Zielsprache</label>
-                <select name="copy_target_clang_id" id="copy_target_clang_id" class="form-control selectpicker" data-live-search="true" data-size="8">
+        <div class="jsonld-col-6">
+            <div class="rex-field">
+                <label class="rex-field-label" for="copy_target_clang_id">Zielsprache</label>
+                <select name="copy_target_clang_id" id="copy_target_clang_id" class="rex-input" data-live-search="true" data-size="8">
                     <option value="">Bitte wählen</option>
                     <?php foreach ($availableClangs as $clang): ?>
                         <option value="<?= (int) $clang->id ?>"><?= htmlspecialchars((string) $clang->name) ?> (ID <?= (int) $clang->id ?>)</option>
@@ -201,13 +201,13 @@ ob_start();
         </div>
     </div>
 
-    <p class="jsonld-x45 help-block">
+    <p class="jsonld-gap-top rex-field-note">
         Kopiert alle sprachabhängigen JSON-LD Inhalte von Quelle nach Ziel, inklusive globaler Schemas,
         artikelbezogener Zuordnungen und LocalBusiness-Standorte (inkl. ID-Mapping in den Zuordnungen).
         Bestehende Daten der Zielsprache werden dabei überschrieben.
     </p>
-    <div class="jsonld-x46 rex-form-panel-footer">
-        <button type="submit" class="btn btn-apply" data-jsonld-confirm="Alle JSON-LD Inhalte von der Quellsprache in die Zielsprache kopieren und bestehende Zieldaten überschreiben?">Sprachangaben kopieren</button>
+    <div>
+        <button type="submit" class="rex-button" data-variant="primary" data-jsonld-confirm="Alle JSON-LD Inhalte von der Quellsprache in die Zielsprache kopieren und bestehende Zieldaten überschreiben?">Sprachangaben kopieren</button>
     </div>
 </form>
 <?php

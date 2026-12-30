@@ -1,6 +1,5 @@
 <?php
 
-use FriendsOfRedaxo\JsonLdManager\Ui;
 use Redaxo\Core\Config;
 use Redaxo\Core\Http\Request;
 use Redaxo\Core\Security\CsrfToken;
@@ -65,29 +64,28 @@ if ($func === 'save_legacy_meta') {
 // Vorbelegung aus Config
 $legacyMeta = Config::get('jsonld_manager', 'legacy_meta_raw', '');
 
-
 ob_start();
 ?>
 <form method="post" action="" id="jsonld-legacy-meta-form">
-    <div class="row">
-        <div class="col-md-7">
+    <div class="jsonld-cols">
+        <div class="jsonld-col-7">
             <input type="hidden" name="func" value="save_legacy_meta">
             <?= $csrfTokenField ?>
-            <div class="panel panel-primary">
-                <header class="panel-heading">
-                    <h1 class="panel-title">Legacy Meta-Daten</h1>
+            <div class="rex-section">
+                <header class="rex-section-header">
+                    <h2 class="rex-section-title">Legacy Meta-Daten</h2>
                 </header>
-                <div class="panel-body">
-                    <textarea name="legacy_meta" class="jsonld-x36 form-control" rows="18" placeholder="Hier können alte Meta-/SEO-Daten eingefügt werden..."><?= htmlspecialchars($legacyMeta) ?></textarea>
+                <div class="rex-section-body">
+                    <textarea name="legacy_meta" class="jsonld-code rex-input" rows="18" placeholder="Hier können alte Meta-/SEO-Daten eingefügt werden..."><?= htmlspecialchars($legacyMeta) ?></textarea>
                 </div>
             </div>
         </div>
-        <div class="col-md-5">
-            <div class="panel panel-info">
-                <header class="panel-heading">
-                    <h1 class="panel-title">Info & Hinweise</h1>
+        <div class="jsonld-col-5">
+            <div class="rex-section">
+                <header class="rex-section-header">
+                    <h2 class="rex-section-title">Info & Hinweise</h2>
                 </header>
-                <div class="panel-body">
+                <div class="rex-section-body">
                     <p>
                         <strong>Legacy Meta-Integration:</strong><br>
                         Hier kannst du weitere Meta-Informationen eintragen. Diese werden in den zugewiesenen Templates für die JSON-LD-Ausgabe nach dem letzten im Quellcode gefundenen Meta-Tag ausgegeben.<br><br>
@@ -99,10 +97,10 @@ ob_start();
             </div>
         </div>
     </div>
-    <div class="jsonld-x22 rex-form-panel-footer">
-        <button type="submit" class="btn btn-apply" form="jsonld-legacy-meta-form">Speichern</button>
+    <div class="rex-section rex-section-footer jsonld-footer">
+        <button type="submit" class="rex-button" data-variant="primary" form="jsonld-legacy-meta-form">Speichern</button>
     </div>
 </form>
 <?php
 $content = ob_get_clean();
-echo Ui::section('Legacy Meta Integration', $content);
+echo $content;

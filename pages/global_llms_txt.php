@@ -1,6 +1,5 @@
 <?php
 
-use FriendsOfRedaxo\JsonLdManager\Ui;
 use Redaxo\Core\Config;
 use Redaxo\Core\Http\Request;
 use Redaxo\Core\Security\CsrfToken;
@@ -317,27 +316,27 @@ ob_start();
 <?= LanguageConfig::renderClangTabs($activeClangId, $supportedClangIds) ?>
 
 <form method="post" action="" id="jsonld-llms-txt-form" enctype="multipart/form-data">
-    <div class="row">
-        <div class="col-md-7">
+    <div class="jsonld-cols">
+        <div class="jsonld-col-7">
             <input type="hidden" name="func" value="save_llms_txt">
             <input type="hidden" name="domain_id" value="<?= $activeDomainId ?>">
             <input type="hidden" name="clang_id" value="<?= $activeClangId ?>">
             <?= $csrfTokenField ?>
 
-            <div class="panel panel-primary">
-                <header class="panel-heading">
-                    <h1 class="panel-title">llms.txt</h1>
+            <div class="rex-section">
+                <header class="rex-section-header">
+                    <h2 class="rex-section-title">llms.txt</h2>
                 </header>
-                <div class="panel-body">
-                    <p class="jsonld-x17 help-block">
+                <div class="rex-section-body">
+                    <p class="jsonld-gap rex-field-note">
                         Der Inhalt wird für die aktive Domain und Sprache gespeichert und dort dynamisch unter <code><?= htmlspecialchars($publicPath) ?></code> ausgeliefert.
                     </p>
-                    <p class="jsonld-x17 help-block">
+                    <p class="jsonld-gap rex-field-note">
                         Zeichen: <?= mb_strlen($llmsContent) ?> / <?= $maxLength ?>
                     </p>
                     <textarea
                         name="llms_txt_content"
-                        class="jsonld-x18 form-control"
+                        class="jsonld-code jsonld-code-tall rex-input"
                         rows="28"
                        
                         placeholder="# llms.txt&#10;&#10;## Über dieses Projekt&#10;Kurze, klare Beschreibung für KI-Systeme ..."><?= htmlspecialchars($llmsContent) ?></textarea>
@@ -345,12 +344,12 @@ ob_start();
             </div>
         </div>
 
-        <div class="col-md-5">
-            <div class="panel panel-info">
-                <header class="panel-heading">
-                    <h1 class="panel-title">Hinweise zu Inhalt, Tipps und Datei-Verhalten</h1>
+        <div class="jsonld-col-5">
+            <div class="rex-section">
+                <header class="rex-section-header">
+                    <h2 class="rex-section-title">Hinweise zu Inhalt, Tipps und Datei-Verhalten</h2>
                 </header>
-                <div class="panel-body">
+                <div class="rex-section-body">
                     <p>
                         <strong>Ziel:</strong> KI-Systemen eine knappe, klare Orientierung zu Inhalt,
                         Tonalität und Grenzen der Website geben.
@@ -392,42 +391,42 @@ ob_start();
                 </div>
             </div>
 
-            <div class="panel panel-default">
-                <header class="panel-heading">
-                    <h1 class="panel-title">Grundstruktur | Import / Export</h1>
+            <div class="rex-section">
+                <header class="rex-section-header">
+                    <h2 class="rex-section-title">Grundstruktur | Import / Export</h2>
                 </header>
-                <div class="panel-body">
-                    <p class="jsonld-x19 help-block">
+                <div class="rex-section-body">
+                    <p class="rex-field-note">
                         Du kannst die Grundstruktur in den Editor laden, den Inhalt als Datei herunterladen
                         oder eine vorhandene <code>llms.txt</code>/<code>.md</code>-Datei importieren.
                     </p>
-                    <p class="jsonld-x19 help-block">
+                    <p class="rex-field-note">
                         Grundstruktur, Import und Export beziehen sich ausschließlich auf die aktuell gewählte Domain und Sprache.
                     </p>
-                    <p class="jsonld-x19 help-block">
+                    <p class="rex-field-note">
                         Sicherheitsregeln: nur <code>.txt</code> und <code>.md</code>, keine Skript-/Code-Inhalte,
                         keine ausführbaren Codeblöcke.
                     </p>
-                    <div class="jsonld-x19 form-group">
-                        <label for="llms_txt_upload" class="jsonld-x20 control-label">Datei importieren</label>
-                        <input type="file" id="llms_txt_upload" name="llms_txt_upload" class="form-control" accept=".txt,.md,text/plain,text/markdown">
-                        <small class="help-block">Maximal <?= $maxUploadBytes ?> Bytes.</small>
+                    <div class="rex-field">
+                        <label class="rex-field-label" for="llms_txt_upload">Datei importieren</label>
+                        <input type="file" id="llms_txt_upload" name="llms_txt_upload" class="rex-input" accept=".txt,.md,text/plain,text/markdown">
+                        <small class="rex-field-note">Maximal <?= $maxUploadBytes ?> Bytes.</small>
                     </div>
-                    <div class="jsonld-x21">
-                        <button type="submit" class="btn btn-default" name="func" value="load_llms_template" form="jsonld-llms-txt-form">Grundstruktur laden</button>
-                        <button type="submit" class="btn btn-default" name="func" value="import_llms_txt" form="jsonld-llms-txt-form">Datei importieren</button>
-                        <button type="submit" class="btn btn-default" name="func" value="download_llms_txt" form="jsonld-llms-txt-form">Als Datei herunterladen</button>
+                    <div class="jsonld-inline">
+                        <button type="submit" class="rex-button" name="func" value="load_llms_template" form="jsonld-llms-txt-form">Grundstruktur laden</button>
+                        <button type="submit" class="rex-button" name="func" value="import_llms_txt" form="jsonld-llms-txt-form">Datei importieren</button>
+                        <button type="submit" class="rex-button" name="func" value="download_llms_txt" form="jsonld-llms-txt-form">Als Datei herunterladen</button>
                     </div>
                 </div>
             </div>
         </div>
     </div>
 
-    <div class="jsonld-x22 rex-form-panel-footer">
-        <button type="submit" class="btn btn-apply" name="func" value="save_llms_txt" form="jsonld-llms-txt-form">Speichern</button>
+    <div class="rex-section rex-section-footer jsonld-footer">
+        <button type="submit" class="rex-button" data-variant="primary" name="func" value="save_llms_txt" form="jsonld-llms-txt-form">Speichern</button>
     </div>
 </form>
 
 <?php
 $content = ob_get_clean();
-echo Ui::section('llms.txt', $content);
+echo $content;

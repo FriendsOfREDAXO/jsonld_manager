@@ -14,8 +14,6 @@ use Yakamara\YRewrite\YRewrite;
 final class LlmsTxt
 {
     private const CONFIG_NAMESPACE = 'jsonld_manager';
-    private const LEGACY_CONTENT_KEY = 'llms_txt_content';
-    private const LEGACY_FILE_BACKUP_KEY = 'llms_txt_legacy_file_content';
 
     public static function getContent(int $domainId, int $clangId): string
     {

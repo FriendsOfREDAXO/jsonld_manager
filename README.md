@@ -1,4 +1,6 @@
-# JSON-LD Manager für REDAXO
+# JSON-LD Manager für REDAXO 6
+
+> Dieser Branch (`redaxo-6`, Version 2.x) läuft nur mit REDAXO 6 und ist noch eine Beta. Für REDAXO 5 gilt der Branch `main` mit Version 1.x.
 
 JSON-LD Manager ist ein REDAXO-AddOn zur Verwaltung und Ausgabe strukturierter Daten (Schema.org) für Website, Organization, Person, LocalBusiness, WebPage, BreadcrumbList und dynamische URL-Profile.
 
@@ -63,17 +65,11 @@ Dort sind besonders diese Punkte wichtig:
 
 - `Automatische Ausgabe`
 - `Template-Auswahl`
-- `Cache`
-- `Validierung`
 - `Debug-Modus`
 
 Vor allem die `Template-Auswahl` ist wichtig: Es muss mindestens ein passendes Template ausgewählt sein. Nur dann darf das AddOn die JSON-LD-Ausgabe automatisch im Frontend einbinden.
 
-Die übrigen Optionen helfen dabei:
-
-- `Cache` verbessert die Performance
-- `Validierung` prüft die JSON-Syntax
-- `Debug-Modus` hilft bei der Kontrolle während der Entwicklung
+Der `Debug-Modus` hilft bei der Kontrolle während der Entwicklung
 
 ### 3a. Sprachangaben kopieren (Einstellungen)
 
@@ -178,18 +174,15 @@ echo jsonld_render_schema($product);
 
 ## Anforderungen
 
-- REDAXO >= 5.20.0
-- PHP >= 8.3
-
-### Erforderliche AddOns
-
-- **YForm >= 5.0.1** (Datenmanagement und Formulare)
+- REDAXO 6 (derzeit Entwicklungsstand)
+- PHP >= 8.5
 
 ### Empfohlene AddOns
 
-- **YRewrite >= 1.12.0** (URL-Generierung und Multi-Domain-Support)
+- **YRewrite 3** (URL-Generierung und Multi-Domain-Support)
   - Ohne YRewrite funktioniert das AddOn mit Standard-REDAXO URLs
   - Mit YRewrite: SEO-URLs und Multi-Domain-Support
+- **YForm 6** (nur für eigene Datentabellen, z. B. FAQ; keine Pflicht mehr)
 
 ## Funktionsumfang
 
@@ -289,14 +282,14 @@ Das AddOn unterstützt vollständig YRewrite Multi-Domain-Installationen:
 
 ### Domain-spezifische Konfiguration
 - **Alle Einstellungen** werden getrennt pro Domain verwaltet
-- **Grundeinstellungen**: Auto-Output, Cache, Debug-Modus etc. pro Domain
+- **Grundeinstellungen**: automatische Ausgabe, Templates und Debug-Modus pro Domain
 - **Schema-Konfigurationen**: Organization, WebSite, LocalBusiness pro Domain
 - **Artikel-Zuordnungen**: Custom JSON, Branch-Zuweisungen etc. pro Domain
 - **Dynamic URLs**: URL-Profile und Mappings pro Domain
 - **llms.txt**: Eigener Inhalt pro Domain und Sprache; `/llms.txt` für die jeweilige Startsprache und YRewrite-Sprachpfade für weitere Sprachen
 
 ### Benutzeroberfläche
-- **Domain-Auswahl**: Dropdown-Menü zum Wechseln zwischen Domains
+- **Domain-Auswahl**: Umschalter zum Wechseln zwischen Domains
 - **Domain-Anzeige**: Aktuelle Domain wird in der Kopfzeile angezeigt
 - **Persistente Auswahl**: Gewählte Domain bleibt beim Navigieren erhalten
 - **Debug-Information**: Frontend-Debug zeigt Domain-Information an
@@ -318,9 +311,26 @@ Für schreibende Backend-Aktionen wird CSRF-Schutz verwendet:
 
 ## Installation
 
-1. AddOn installieren und aktivieren.
-2. Allgemeine Angaben (Organization/WebSite/LocalBusiness) konfigurieren.
+Im Projektordner:
+
+```bash
+composer config repositories.jsonld_manager vcs https://github.com/FriendsOfREDAXO/jsonld_manager
+composer require friendsofredaxo/jsonld_manager:dev-redaxo-6
+php bin/console migrate
+```
+
+Danach im Backend:
+
+1. Allgemeine Angaben (Organization/WebSite/LocalBusiness) ausfüllen.
+2. Unter `Einstellungen` die Templates auswählen. Ohne Auswahl wird nichts ausgegeben.
 3. Artikelseite öffnen und Zuordnungen/Overrides pro Artikel setzen.
+
+### Daten aus REDAXO 5 übernehmen
+
+1. In REDAXO 5 auf Version 1.2.5 aktualisieren und unter `Einstellungen > Export / Import` exportieren.
+2. In REDAXO 6 die Datei an gleicher Stelle importieren und Sprachen, Domains und Templates zuordnen.
+
+Templates müssen zugeordnet werden, weil REDAXO 6 sie über einen Namen (Key) statt über eine Nummer (ID) erkennt. Angaben zu einzelnen Artikeln sind im Export nicht enthalten.
 
 ## Veröffentlichung
 
@@ -330,11 +340,11 @@ Für schreibende Backend-Aktionen wird CSRF-Schutz verwendet:
 
 ## Hinweise zur Integration
 
-Die Generierung läuft zentral über die Klassen im AddOn. Je nach Projekt-Setup wird die Ausgabe über Renderer/Template-Funktionen eingebunden.
+Die Generierung läuft zentral über die Klassen im AddOn. Je nach Projekt-Setup wird die Ausgabe automatisch oder über Template-Funktionen eingebunden.
 
 Wenn bereits projektspezifische Template-Logik existiert, sollte die Integration dort konsistent umgesetzt werden.
 
-Ist das URL-Addon deaktiviert oder ohne Profile, wird der Bereich "Dynamische URLs" im Backend ausgeblendet.
+Das URL-AddOn gibt es für REDAXO 6 noch nicht. Ist das URL-AddOn deaktiviert oder ohne Profile, wird der Bereich "Dynamische URLs" im Backend ausgeblendet.
 
 ## Changelog und Lizenz
 

@@ -1,7 +1,6 @@
 <?php
 
 use Redaxo\Core\Form\Widget\MediaInput;
-use Redaxo\Core\Http\Response;
 use FriendsOfRedaxo\JsonLdManager\Ui;
 use Redaxo\Core\Addon\Addon;
 use Redaxo\Core\Filesystem\Url;
@@ -106,36 +105,6 @@ $mediaBaseUrl = rtrim(getWebsiteUrlForDomain($activeDomainId), '/') . '/media/';
 ob_start();
 
 echo LanguageConfig::renderClangTabs($activeClangId);
-
-echo '<style nonce="' . Response::getNonce() . '">
-.jsonld-preview-col {
-    position: relative;
-}
-.jsonld-preview-sticky {
-    position: -webkit-sticky;
-    position: sticky;
-    top: 20px;
-    box-sizing: border-box;
-    max-height: calc(100vh - 40px);
-    overflow-y: auto;
-    overflow-x: hidden;
-    overscroll-behavior: contain;
-    padding-right: 8px;
-}
-#json-preview {
-    background: #f8f9fa;
-    color: #333;
-    border: 1px solid #ddd;
-    padding: 15px;
-    min-height: 260px;
-    max-height: calc(100vh - 170px);
-    overflow: auto;
-    font-size: 12px;
-    font-family: Monaco, Menlo, monospace;
-    margin-bottom: 12px;
-    border-radius: 4px;
-}
-</style>';
 
 echo '' . Ui::scriptTag() . '
 const personMediaBaseUrl = ' . json_encode($mediaBaseUrl, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . ';
@@ -242,64 +211,11 @@ function setCustomJsonHint(message) {
 
     if (message) {
         help.textContent = message;
-        help.style.color = "#d9534f";
+        help.style.color = "var(--rex-color-danger-text)";
     } else {
         help.textContent = "Optionales JSON-Objekt mit Zusatzfeldern. @context, @type und @id werden ignoriert.";
-        help.style.color = "#999";
+        help.style.color = "";
     }
-}
-
-function initPreviewFloating() {
-    const previewCol = document.querySelector(".jsonld-preview-col");
-    const previewSticky = document.querySelector(".jsonld-preview-sticky");
-    if (!previewCol || !previewSticky) return;
-
-    const row = previewCol.parentElement;
-    const topOffset = 20;
-    const placeholder = document.createElement("div");
-    placeholder.style.display = "none";
-    previewSticky.parentNode.insertBefore(placeholder, previewSticky);
-
-    function resetPreviewPosition() {
-        placeholder.style.display = "none";
-        previewSticky.style.position = "";
-        previewSticky.style.top = "";
-        previewSticky.style.left = "";
-        previewSticky.style.width = "";
-        previewSticky.style.right = "";
-    }
-
-    function updateFloatingPreview() {
-        const isDesktop = window.innerWidth >= 992;
-        if (!isDesktop || !row) {
-            resetPreviewPosition();
-            return;
-        }
-
-        const rowRect = row.getBoundingClientRect();
-        const colRect = previewCol.getBoundingClientRect();
-        const colStyle = window.getComputedStyle(previewCol);
-        const padLeft = parseFloat(colStyle.paddingLeft || "0") || 0;
-        const padRight = parseFloat(colStyle.paddingRight || "0") || 0;
-        const stickyHeight = previewSticky.offsetHeight;
-        const shouldFloat = rowRect.top <= topOffset && rowRect.bottom > (topOffset + stickyHeight);
-
-        if (shouldFloat) {
-            placeholder.style.display = "block";
-            placeholder.style.height = stickyHeight + "px";
-            previewSticky.style.position = "fixed";
-            previewSticky.style.top = topOffset + "px";
-            previewSticky.style.left = (colRect.left + padLeft) + "px";
-            previewSticky.style.width = Math.max(0, colRect.width - padLeft - padRight) + "px";
-            previewSticky.style.right = "auto";
-        } else {
-            resetPreviewPosition();
-        }
-    }
-
-    window.addEventListener("scroll", updateFloatingPreview);
-    window.addEventListener("resize", updateFloatingPreview);
-    updateFloatingPreview();
 }
 
 document.addEventListener("DOMContentLoaded", function() {
@@ -310,43 +226,42 @@ document.addEventListener("DOMContentLoaded", function() {
     }
 
     updatePersonPreview();
-    initPreviewFloating();
 });
 </script>';
 
-echo '<div class="row">';
-echo '  <div class="col-md-6">';
+echo '<div class="jsonld-cols">';
+echo '  <div class="jsonld-col-6">';
 
 echo '    <form method="post" id="person-main-form">';
 echo          $csrfTokenField;
 echo '      <input type="hidden" name="person_action" value="save">';
 echo '      <input type="hidden" name="domain_id" value="' . $activeDomainId . '">';
 
-echo '      <div class="panel panel-primary">';
-echo '        <header class="panel-heading"><h1 class="panel-title">Person</h1></header>';
-echo '        <div class="panel-body">';
+echo '      <div class="rex-section">';
+echo '        <header class="rex-section-header"><h2 class="rex-section-title">Person</h2></header>';
+echo '        <div class="rex-section-body">';
 
-echo '          <div class="form-group">';
-echo '            <label for="person_name">Name:</label>';
-echo '            <input type="text" name="person_name" id="person_name" class="form-control" value="' . htmlspecialchars($personConfig['name'] ?? '') . '" placeholder="Max Mustermann" required>';
+echo '          <div class="rex-field">';
+echo '            <label class="rex-field-label" for="person_name">Name</label>';
+echo '            <input type="text" name="person_name" id="person_name" class="rex-input" value="' . htmlspecialchars($personConfig['name'] ?? '') . '" placeholder="Max Mustermann" required>';
 echo '          </div>';
 
-echo '          <div class="form-group">';
-echo '            <label for="person_job_title">Berufsbezeichnung (jobTitle):</label>';
-echo '            <input type="text" name="person_job_title" id="person_job_title" class="form-control" value="' . htmlspecialchars($personConfig['jobTitle'] ?? '') . '" placeholder="Bildender Künstler">';
+echo '          <div class="rex-field">';
+echo '            <label class="rex-field-label" for="person_job_title">Berufsbezeichnung (jobTitle)</label>';
+echo '            <input type="text" name="person_job_title" id="person_job_title" class="rex-input" value="' . htmlspecialchars($personConfig['jobTitle'] ?? '') . '" placeholder="Bildender Künstler">';
 echo '          </div>';
 
-echo '          <div class="form-group">';
-echo '            <label for="person_url">Website/URL:</label>';
-echo '            <input type="url" name="person_url" id="person_url" class="form-control" value="' . htmlspecialchars($personConfig['url'] ?? getWebsiteUrlForDomain($activeDomainId)) . '" placeholder="https://example.at">';
+echo '          <div class="rex-field">';
+echo '            <label class="rex-field-label" for="person_url">Website/URL</label>';
+echo '            <input type="url" name="person_url" id="person_url" class="rex-input" value="' . htmlspecialchars($personConfig['url'] ?? getWebsiteUrlForDomain($activeDomainId)) . '" placeholder="https://example.at">';
 echo '          </div>';
 
 echo '        </div>';
 echo '      </div>';
 
-echo '      <div class="panel panel-primary">';
-echo '        <header class="panel-heading"><h1 class="panel-title">Portrait/Bild</h1></header>';
-echo '        <div class="panel-body">';
+echo '      <div class="rex-section">';
+echo '        <header class="rex-section-header"><h2 class="rex-section-title">Portrait/Bild</h2></header>';
+echo '        <div class="rex-section-body">';
 
 $personImageWidget = (string) new MediaInput(
     'person_image',
@@ -356,79 +271,56 @@ $personImageWidget = (string) new MediaInput(
     preview: true,
 )->render();
 
-echo '          <div class="form-group">';
-echo '            <label for="person_image">Portrait:</label>';
+echo '          <div class="rex-field">';
+echo '            <label class="rex-field-label" for="person_image">Portrait</label>';
 echo            $personImageWidget;
-echo '            <small class="jsonld-x26 help-block">Ausgabe in JSON-LD als <code>image</code> (absolute URL). Empfehlung: Quadrat oder Hochformat, mindestens 400×400.</small>';
+echo '            <small class="rex-field-note">Ausgabe in JSON-LD als <code>image</code> (absolute URL). Empfehlung: Quadrat oder Hochformat, mindestens 400×400.</small>';
 echo '          </div>';
 
 echo '        </div>';
 echo '      </div>';
 
-echo '      <div class="panel panel-primary">';
-echo '        <header class="panel-heading"><h1 class="panel-title">Profile/Links (sameAs)</h1></header>';
-echo '        <div class="panel-body">';
+echo '      <div class="rex-section">';
+echo '        <header class="rex-section-header"><h2 class="rex-section-title">Profile/Links (sameAs)</h2></header>';
+echo '        <div class="rex-section-body">';
 
-echo '          <div class="form-group">';
-echo '            <label for="person_same_as">Profile/Links:</label>';
-echo '            <textarea name="person_same_as" id="person_same_as" class="form-control" rows="4" placeholder="https://www.instagram.com/...&#10;https://www.wikidata.org/wiki/...">' . htmlspecialchars(implode("\n", (array) ($personConfig['sameAs'] ?? []))) . '</textarea>';
-echo '            <small class="jsonld-x26 help-block">Eine URL pro Zeile oder kommagetrennt (z. B. Social-Media, Wikidata).</small>';
+echo '          <div class="rex-field">';
+echo '            <label class="rex-field-label" for="person_same_as">Profile/Links</label>';
+echo '            <textarea name="person_same_as" id="person_same_as" class="rex-input" rows="4" placeholder="https://www.instagram.com/...&#10;https://www.wikidata.org/wiki/...">' . htmlspecialchars(implode("\n", (array) ($personConfig['sameAs'] ?? []))) . '</textarea>';
+echo '            <small class="rex-field-note">Eine URL pro Zeile oder kommagetrennt (z. B. Social-Media, Wikidata).</small>';
 echo '          </div>';
 
 echo '        </div>';
 echo '      </div>';
 
-echo '      <div class="panel panel-primary">';
-echo '        <header class="panel-heading"><h1 class="panel-title">Custom Angaben</h1></header>';
-echo '        <div class="panel-body">';
-echo '          <div class="form-group">';
-echo '            <label for="person_custom_jsonld_raw">Zusätzliche JSON-LD Felder (JSON-Objekt):</label>';
-echo '            <textarea name="person_custom_jsonld_raw" id="person_custom_jsonld_raw" class="form-control" rows="10" placeholder="{&#10;  &quot;knowsAbout&quot;: [&quot;Malerei&quot;, &quot;zeitgenössische Kunst&quot;],&#10;  &quot;alumniOf&quot;: {&#10;    &quot;@type&quot;: &quot;EducationalOrganization&quot;,&#10;    &quot;name&quot;: &quot;Akademie der bildenden Künste Wien&quot;&#10;  }&#10;}">' . htmlspecialchars((string) ($personConfig['custom_jsonld_raw'] ?? '')) . '</textarea>';
-echo '            <small id="person_custom_jsonld_help" class="jsonld-x26 help-block">Optionales JSON-Objekt mit Zusatzfeldern (z. B. knowsAbout, alumniOf, memberOf, award, nationality). @context, @type und @id werden ignoriert.</small>';
+echo '      <div class="rex-section">';
+echo '        <header class="rex-section-header"><h2 class="rex-section-title">Custom Angaben</h2></header>';
+echo '        <div class="rex-section-body">';
+echo '          <div class="rex-field">';
+echo '            <label class="rex-field-label" for="person_custom_jsonld_raw">Zusätzliche JSON-LD Felder (JSON-Objekt)</label>';
+echo '            <textarea name="person_custom_jsonld_raw" id="person_custom_jsonld_raw" class="rex-input" rows="10" placeholder="{&#10;  &quot;knowsAbout&quot;: [&quot;Malerei&quot;, &quot;zeitgenössische Kunst&quot;],&#10;  &quot;alumniOf&quot;: {&#10;    &quot;@type&quot;: &quot;EducationalOrganization&quot;,&#10;    &quot;name&quot;: &quot;Akademie der bildenden Künste Wien&quot;&#10;  }&#10;}">' . htmlspecialchars((string) ($personConfig['custom_jsonld_raw'] ?? '')) . '</textarea>';
+echo '            <small id="person_custom_jsonld_help" class="rex-field-note">Optionales JSON-Objekt mit Zusatzfeldern (z. B. knowsAbout, alumniOf, memberOf, award, nationality). @context, @type und @id werden ignoriert.</small>';
 echo '          </div>';
 echo '        </div>';
 echo '      </div>';
 echo '    </form>';
 
 echo '  </div>';
-echo '  <div class="col-md-6 jsonld-preview-col">';
+echo '  <div class="jsonld-col-6 jsonld-preview-col">';
 echo '    <div class="jsonld-preview-sticky">';
 echo '      <pre id="json-preview">Geben Sie Daten ein um eine Vorschau zu sehen...</pre>';
 echo '    </div>';
 echo '  </div>';
 echo '</div>';
 
-echo '<style nonce="' . Response::getNonce() . '">';
-echo '#jsonld-manager .rex-form-panel-footer {';
-echo '    padding: 12px !important;';
-echo '    background: rgba(0, 0, 0, .28) !important;';
-echo '    border-top: 1px solid rgba(255, 255, 255, .08) !important;';
-echo '    display: flex !important;';
-echo '    justify-content: flex-end !important;';
-echo '    align-items: center !important;';
-echo '}';
-echo '#jsonld-manager .rex-form-panel-footer .btn-toolbar {';
-echo '    margin: 0 !important;';
-echo '    width: auto !important;';
-echo '    float: none !important;';
-echo '}';
-echo '#jsonld-manager .rex-form-panel-footer .btn {';
-echo '    font-size: 14px;';
-echo '    line-height: 1.3;';
-echo '    padding-top: 7px;';
-echo '    padding-bottom: 7px;';
-echo '    float: none !important;';
-echo '}';
-echo '</style>';
-
 echo '<div id="jsonld-manager">';
-echo '<div class="rex-form-panel-footer">';
-echo '  <div class="btn-toolbar">';
-echo '    <button type="submit" form="person-main-form" name="person_save" class="btn btn-apply" value="1">Speichern</button>';
+echo '<div class="rex-section rex-section-footer jsonld-footer">';
+echo '  <div>';
+echo '    <button type="submit" form="person-main-form" name="person_save" class="rex-button" data-variant="primary" value="1">Speichern</button>';
 echo '  </div>';
 echo '</div>';
 echo '</div>';
 
 $content = ob_get_clean();
 
-echo Ui::section('Person Schema', $content);
+echo $content;
