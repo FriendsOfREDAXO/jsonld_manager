@@ -520,6 +520,11 @@
     line-height: 1.35;
 }
 
+.article-table a.article-name {
+    color: inherit;
+    text-decoration: none;
+}
+
 .article-table .article-path {
     display: block;
     font-size: 11px;

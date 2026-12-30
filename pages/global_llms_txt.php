@@ -171,6 +171,7 @@ if ($func === 'download_llms_txt') {
             $downloadContent = jsonld_manager_llms_default_template();
         }
 
+        rex_response::cleanOutputBuffers();
         header('Content-Type: text/plain; charset=UTF-8');
         header('Content-Disposition: attachment; filename="llms.txt"');
         header('Content-Length: ' . strlen($downloadContent));

@@ -479,7 +479,7 @@ foreach ($articles as $article) {
     $articleListRows .= '<tr class="article-row' . ($isActive ? ' active' : '') . ($isJsonDisabled ? ' article-json-disabled' : '') . $levelClass . '" onclick="window.location.href=\'?page=jsonld_manager/article&clang=' . (int) $activeClangId . '&article_id=' . $article['id'] . '\'">
                             <td class="article-select" onclick="event.stopPropagation();"><input type="checkbox" form="jsonld-bulk-form" name="article_ids[]" value="' . (int) $article['id'] . '" aria-label="Artikel ' . (int) $article['id'] . ' auswählen"></td>
                             <td>
-                                <span class="article-name">' . $indent . htmlspecialchars($article['yrewrite_title'] ?: $article['name']) . '</span>
+                                <a class="article-name" href="?page=jsonld_manager/article&amp;clang=' . (int) $activeClangId . '&amp;article_id=' . (int) $article['id'] . '"' . ($isActive ? ' aria-current="true"' : '') . '>' . $indent . htmlspecialchars($article['yrewrite_title'] ?: $article['name']) . '</a>
                                 <span class="article-path">' . $indent . '[ID: ' . (int) $article['id'] . '] ' . htmlspecialchars($articlePath) . '</span>
                             </td>
                             <td class="text-right">' . ($statusIndicators ? '<span class="article-icons">' . $statusIndicators . '</span>' : '') . '</td>
@@ -707,7 +707,7 @@ function toggleCustomJsonEditor() {
     if (editor.style.display === "none") {
         editor.style.display = "block";
         // Fokus auf Textarea
-        document.getElementById("custom-json-textarea").focus();
+        document.getElementById("custom-json-textarea")?.focus();
     } else {
         editor.style.display = "none";
     }
