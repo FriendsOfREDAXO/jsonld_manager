@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.2.5 (30. Dezember 2026)
+
+### Fixed
+- Dynamische URLs: Das Debug-Overlay zeigt wieder URL-Profil und Datensatz-ID an, und zwar nur beim dynamischen Schema und nicht bei Organization, WebSite usw.
+- Dynamische URLs: Ein Medien-Dateiname im Feld `logo` wird wie bei `image` und `photo` als vollständige Medien-URL ausgegeben. Die Backend-Vorschau zeigte das bereits so an.
+- Dynamische URLs: Medien-URLs enthalten bei aktivem YRewrite keinen doppelten Schrägstrich mehr (`https://example.org//media/…`). Betrifft Frontend, Backend-Vorschau und `generateDynamicJsonLd()`.
+
 ## v1.2.4 (10. Dezember 2026)
 
 ### Fixed

@@ -139,7 +139,7 @@ function generateDynamicJsonLd(int|string $profileId, int|string $dataId): strin
                             // Spezial-Behandlung für Bilder
                             if (in_array($schemaProperty, ['image', 'photo']) && !empty($value)) {
                                 if (\rex_addon::get('yrewrite')->isAvailable() && class_exists('rex_yrewrite')) {
-                                    $schema[$schemaProperty] = \rex_yrewrite::getFullPath('/media/' . $value);
+                                    $schema[$schemaProperty] = \rex_yrewrite::getFullPath('media/' . $value);
                                 } else {
                                     $schema[$schemaProperty] = \rex_url::frontend('media/' . $value);
                                 }
@@ -162,7 +162,7 @@ function generateDynamicJsonLd(int|string $profileId, int|string $dataId): strin
                 // Spezial-Behandlung für Bilder
                 if (in_array($schemaProperty, ['image', 'photo']) && !empty($value)) {
                     if (\rex_addon::get('yrewrite')->isAvailable() && class_exists('rex_yrewrite')) {
-                        $schema[$schemaProperty] = \rex_yrewrite::getFullPath('/media/' . $value);
+                        $schema[$schemaProperty] = \rex_yrewrite::getFullPath('media/' . $value);
                     } else {
                         $schema[$schemaProperty] = \rex_url::frontend('media/' . $value);
                     }

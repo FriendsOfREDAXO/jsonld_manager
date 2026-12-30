@@ -28,6 +28,13 @@ use Url\Url;
 class JsonLdGenerator
 {
     /**
+     * Herkunft des zuletzt erzeugten dynamischen Schemas (nur für das Debug-Overlay).
+     *
+     * @var array<string, int|string>
+     */
+    private static array $lastDynamicMeta = [];
+
+    /**
      * Baut die komplette JSON-LD-Ausgabe fuer einen Artikel.
      * Diese Methode ist die gemeinsame Quelle fuer Backend-Vorschau, AJAX und Frontend.
      *
@@ -111,7 +118,7 @@ class JsonLdGenerator
             if (!empty($branchNames)) {
                 $meta['branch_names'] = $branchNames;
             }
-            $output['meta'] = $meta;
+            $output['meta'] = array_merge($meta, self::$lastDynamicMeta);
         } catch (Exception $e) {
             $output['error'] = $e->getMessage();
         }
@@ -345,6 +352,7 @@ class JsonLdGenerator
      */
     public static function generateForArticle(int $articleId, int|array|string|null $branchId = null, bool $isDebugMode = false, mixed $clangId = null): array
     {
+        self::$lastDynamicMeta = [];
         if (!$articleId) return [];
         
         $jsonLdItems = [];
@@ -1452,6 +1460,8 @@ class JsonLdGenerator
                 $schema['@id'] = $schema['url'];
             }
 
+            self::$lastDynamicMeta = self::buildDynamicMeta($profile, $schema['@id'] ?? null);
+
             return $schema;
             
         } catch (Exception $e) {
@@ -1465,6 +1475,27 @@ class JsonLdGenerator
         }
     }
     
+    /**
+     * Debug-Angaben zum dynamischen Schema: URL-Profil, Datensatz und die @id,
+     * über die das Overlay den passenden Eintrag im @graph erkennt.
+     *
+     * @param array<string, mixed> $profile
+     * @return array<string, int|string>
+     */
+    private static function buildDynamicMeta(array $profile, mixed $schemaId): array
+    {
+        $urlObject = Url::resolveCurrent();
+        $meta = [
+            'dynamic_profile_id' => (int) ($profile['id'] ?? 0),
+            'dynamic_data_id' => $urlObject ? (int) $urlObject->getDatasetId() : 0,
+        ];
+        if (is_string($schemaId) && $schemaId !== '') {
+            $meta['dynamic_schema_id'] = $schemaId;
+        }
+
+        return $meta;
+    }
+
     /**
      * Ermittelt das aktuelle YForm-Dataset über direkte SQL-Abfrage
      * @param array $profile URL-Profil-Daten  
@@ -1578,7 +1609,7 @@ class JsonLdGenerator
     }
 
     /**
-     * Wandelt einen Medien-Dateinamen (image/photo) in eine absolute Medien-URL um.
+     * Wandelt einen Medien-Dateinamen (image/photo/logo) in eine absolute Medien-URL um.
      * Bereits absolute URLs oder Pfade bleiben unverändert; Nicht-Medien-Properties
      * werden unverändert durchgereicht.
      *
@@ -1587,7 +1618,7 @@ class JsonLdGenerator
      */
     private static function resolveMediaValue(?string $property, $value)
     {
-        if (!in_array($property, ['image', 'photo'], true)) {
+        if (!in_array($property, ['image', 'photo', 'logo'], true)) {
             return $value;
         }
         if (!is_string($value) || $value === '' || preg_match('#^(https?:)?//#i', $value) === 1 || $value[0] === '/') {
@@ -1595,7 +1626,7 @@ class JsonLdGenerator
         }
 
         if (rex_addon::get('yrewrite')->isAvailable() && class_exists('rex_yrewrite')) {
-            return \rex_yrewrite::getFullPath('/media/' . $value);
+            return \rex_yrewrite::getFullPath('media/' . $value);
         }
 
         return rex_url::frontend('media/' . $value);

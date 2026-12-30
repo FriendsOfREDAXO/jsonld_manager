@@ -279,7 +279,7 @@ final class DynamicContent
             return '';
         }
         if (rex_addon::get('yrewrite')->isAvailable() && class_exists('rex_yrewrite')) {
-            return rex_yrewrite::getFullPath('/media/' . $first);
+            return rex_yrewrite::getFullPath('media/' . $first);
         }
 
         return rex_url::frontend('media/' . $first);
