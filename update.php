@@ -11,7 +11,10 @@
  */
 
 $addon = rex_addon::get('jsonld_manager');
-$currentVersion = (string) $addon->getVersion();
+// Beim Update über den Installer liefert $addon->getVersion() noch die alte Version.
+// Die neue Version steht in der package.yml neben dieser Datei.
+$packageConfig = rex_file::getConfig(__DIR__ . '/package.yml');
+$currentVersion = (string) ($packageConfig['version'] ?? $addon->getVersion());
 $installedVersion = (string) $addon->getConfig('version', '0.0.0');
 
 if (version_compare($installedVersion, $currentVersion, '>=')) {
